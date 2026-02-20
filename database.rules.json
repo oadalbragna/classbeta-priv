@@ -1,0 +1,143 @@
+
+{
+  "rules": {
+    "meta_data": {
+      "safe_links": {
+        ".read": "true",
+        ".write": "auth != null"
+      },
+      "cloud_storage": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "users": {
+      "profiles": {
+        ".read": "auth != null || (query.orderByChild == 'username' || query.orderByChild == 'user_email' || query.orderByChild == 'display_name')",
+        ".write": "auth != null",
+        ".indexOn": ["username", "user_email", "phone_number", "num_hub", "account_type", "is_type", "user_id", "display_name"]
+      },
+      "settings": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid",
+          ".indexOn": ["updated_at", "theme", "lang"]
+        }
+      },
+      "library": {
+        "$uid": { 
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid",
+          ".indexOn": ["savedAt", "type", "title"] 
+        }
+      },
+      "progress": {
+        "$uid": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+    },
+
+    "communication": {
+      "private_chats": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$chatId": {
+          "messages": {
+            ".indexOn": ["timestamp"]
+          }
+        }
+      },
+      "groups": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$groupId": {
+          "messages": {
+            ".indexOn": ["timestamp"]
+          }
+        }
+      },
+      "stories": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+
+    "engagement": {
+      "social_graph": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "comments": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+
+    "notifications": {
+      "queue": {
+        "$uid": { 
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null"
+        }
+      },
+      "history": {
+        "$uid": { 
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null"
+        }
+      }
+    },
+
+    "education": {
+      "school": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "university": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+
+    "sch": {
+      "levels": { 
+        ".read": "true",
+        ".write": "auth != null",
+        ".indexOn": ["num_hub", "level", "grade"] 
+      },
+      "subjects": { 
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+
+    "univ": {
+      "hub": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "universities_list": { 
+        ".read": "true",
+        ".write": "auth != null"
+      },
+      "subjects": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+
+    "system": {
+      "logs": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "app_modifications": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".indexOn": ["timestamp", "mod_number"]
+      }
+    }
+  }
+}

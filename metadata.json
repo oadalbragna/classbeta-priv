@@ -1,0 +1,7 @@
+{
+  "name": "ClassBeta6-3",
+  "description": "A comprehensive e-learning platform with multi-role access (Student, Teacher, University, User).",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

@@ -1,0 +1,13 @@
+
+{
+  "rewrites": [
+    {
+      "source": "/media",
+      "destination": "/api/media"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
