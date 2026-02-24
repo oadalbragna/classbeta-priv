@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { 
   User, Mail, Phone, Calendar, Lock, EyeOff, 
@@ -9,6 +8,7 @@ import { AccountType, InviterData } from '../types';
 import { ref, set, get, onValue, push, update, serverTimestamp } from 'firebase/database';
 import { db } from '../firebase';
 import UniversitySelector from './UniversitySelector';
+import PrivateSchoolSelector from './PrivateSchoolSelector';
 import { useTheme } from '../contexts/ThemeContext';
 
 // التعديل رقم (52): تعريف المكون خارج لمنع فقدان التركيز (Keyboard disappearance fix)
@@ -49,7 +49,7 @@ interface RegisterFormProps {
 
 const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountType, inviter }) => {
   const { t, dir } = useTheme();
-  const [step, setStep] = useState<'info' | 'teacher-type' | 'university' | 'classroom' | 'interests'>('info');
+  const [step, setStep] = useState<'info' | 'teacher-type' | 'university' | 'classroom' | 'interests' | 'private-school'>('info');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
@@ -160,6 +160,8 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
 
     if (accountType === AccountType.UNIVERSITY) {
       setStep('university');
+    } else if (accountType === AccountType.PRIVATE_SCHOOL) {
+      setStep('private-school');
     } else if (accountType === AccountType.STUDENT) {
       setStep('classroom');
     } else if (accountType === AccountType.TEACHER) {
@@ -185,15 +187,17 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
       });
   };
 
-  const finalizeRegistration = async (uniData?: any) => {
+  const finalizeRegistration = async (extraData?: any) => {
     setLoading(true);
     try {
       const finalEmail = hasEmail && email ? email.toLowerCase().trim() : `${username.toLowerCase().trim()}@classedu.app`;
       const uid = `user_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
       
       let accountTypeStr = 'school';
-      if (accountType === AccountType.UNIVERSITY) accountTypeStr = 'university';
-      if (accountType === AccountType.USER) accountTypeStr = 'personal';
+          if (accountType === AccountType.UNIVERSITY) accountTypeStr = 'university';
+          if (accountType === AccountType.PRIVATE_SCHOOL) accountTypeStr = 'private_school';
+          if (accountType === AccountType.USER) accountTypeStr = 'personal';
+      
       if (accountType === AccountType.TEACHER) {
           if (teacherType === 'university') accountTypeStr = 'university';
           if (teacherType === 'learner') accountTypeStr = 'personal';
@@ -203,6 +207,9 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
       if (accountType === AccountType.STUDENT) is_type = "student";
       if (accountType === AccountType.TEACHER) is_type = "tetcher";
       if (accountType === AccountType.UNIVERSITY) is_type = "student";
+      if (accountType === AccountType.PRIVATE_SCHOOL) {
+          is_type = (extraData && extraData.role === 'teacher') ? 'tetcher' : 'student';
+      }
 
       let profileData: any = {
           user_id: uid,
@@ -237,20 +244,31 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
       if (accountType === AccountType.STUDENT) {
           profileData.num_hub = selectedClassHub || "default";
           profileData.subject = "default";
+      } else if (accountType === AccountType.PRIVATE_SCHOOL && extraData) {
+          profileData.private_school_data = extraData;
+          // التعديل (رقم 53): معالجة بيانات المعلم للمدارس الخاصة
+          if (extraData.role === 'teacher') {
+              profileData.tetcher = {
+                  tetcher_role: "editor",
+                  tetcher_requests: { [extraData.grade_id]: "pending" },
+                  teacher_status: "pending_approval",
+                  private_school_data: extraData
+              };
+          }
       } else if (accountType === AccountType.TEACHER) {
           const requestsMap: any = {};
           if (teacherType === 'school') {
               selectedClassHubs.forEach(hub => { requestsMap[hub] = "pending"; });
-          } else if (teacherType === 'university' && uniData) {
-              if (uniData.batch_ids && uniData.semester_numbers) {
-                  uniData.batch_ids.forEach((bId: string) => {
-                      uniData.semester_numbers.forEach((sNum: number) => {
-                          const hubId = `${uniData.university_id}_${uniData.college_id}_${uniData.department_id}_${bId}_${sNum}`;
+          } else if (teacherType === 'university' && extraData) {
+              if (extraData.batch_ids && extraData.semester_numbers) {
+                  extraData.batch_ids.forEach((bId: string) => {
+                      extraData.semester_numbers.forEach((sNum: number) => {
+                          const hubId = `${extraData.university_id}_${extraData.college_id}_${extraData.department_id}_${bId}_${sNum}`;
                           requestsMap[hubId] = "pending";
                       });
                   });
               } else {
-                  const hubId = `${uniData.university_id}_${uniData.college_id}_${uniData.department_id}`;
+                  const hubId = `${extraData.university_id}_${extraData.college_id}_${extraData.department_id}`;
                   requestsMap[hubId] = "pending";
               }
           } else if (teacherType === 'learner') {
@@ -261,17 +279,19 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
               tetcher_requests: requestsMap,
               teacher_status: "pending_approval",
               tetcher_selects: [],
-              ...(teacherType === 'university' && uniData ? {
+              ...(teacherType === 'university' && extraData ? {
                   university_data: {
-                      university_id: uniData.university_id,
-                      college_id: uniData.college_id,
-                      department_id: uniData.department_id
+                      university_id: extraData.university_id,
+                      college_id: extraData.college_id,
+                      department_id: extraData.department_id
                   }
               } : {})
           };
       } else if (accountType === AccountType.USER) {
           profileData.interests = selectedInterests;
           profileData.learning_path = "custom";
+      } else if (accountType === AccountType.UNIVERSITY && extraData) {
+          profileData.university_data = extraData;
       }
 
       const updates: any = {};
@@ -357,22 +377,115 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
     );
   }
 
+  if (step === 'private-school') {
+    return (
+      <div className="w-full bg-white dark:bg-gray-900 min-h-screen px-4 pt-6">
+        <PrivateSchoolSelector onBack={() => setStep('info')} onComplete={(psData) => finalizeRegistration(psData)} />
+        {loading && (
+          <div className="fixed inset-0 bg-white/80 dark:bg-black/80 z-[100] flex flex-col items-center justify-center gap-4">
+            <Loader2 className="w-10 h-10 text-primary animate-spin" />
+            <p className="font-black text-gray-700 dark:text-white">جاري إنشاء الحساب...</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full bg-white dark:bg-gray-900 min-h-screen pb-16 animate-fade-in px-3">
-      <div className="flex items-center justify-between py-4 mb-4 border-b border-gray-50 dark:border-gray-800"><div className="w-10"></div><h1 className="text-lg font-black text-gray-800 dark:text-white">{t('create_account')}</h1><button onClick={onBack} className="p-2 bg-surface dark:bg-gray-800 rounded-xl text-gray-500 hover:text-primary transition-all active:scale-90"><ArrowRight className="w-6 h-6" /></button></div>
-      <form onSubmit={handleNextStep} className="space-y-6 max-w-sm mx-auto">
-        {formError && (<div className="bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 p-4 rounded-2xl flex items-start gap-3 animate-shake"><AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" /><p className="text-xs font-black text-red-600 dark:text-red-400 text-right leading-relaxed flex-1">{formError}</p></div>)}
-        <InputField label={t('first_name')} icon={UserCircle} value={firstName} onChange={setFirstName} placeholder="الاسم الاول" />
-        <InputField label={t('last_name')} icon={UserCircle} value={lastName} onChange={setLastName} placeholder="الاسم الاخير" />
-        <InputField label={t('username')} icon={AtIcon} value={username} onChange={setUsername} placeholder="Username" />
-        <InputField label={t('phone')} icon={Phone} value={phone} onChange={setPhone} placeholder="0900000000" />
-        <div className="w-full bg-white dark:bg-gray-800 border-[1.5px] border-[#39B54A]/30 dark:border-gray-700 rounded-[2rem] p-6 text-center space-y-4 shadow-sm"><h4 className="text-sm font-black text-gray-700 dark:text-white">تاريخ الميلاد</h4><div className="flex items-center justify-between bg-white dark:bg-gray-900 border border-[#39B54A]/40 dark:border-gray-700 rounded-2xl px-4 py-3 gap-3"><Calendar className="w-8 h-8 text-[#39B54A]" /><div className="flex flex-1 items-center justify-end gap-2 font-black text-[#39B54A] text-lg"><select value={year} onChange={(e) => setYear(e.target.value)} className="w-full bg-gray-50/50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl py-2 text-center text-sm outline-none focus:border-[#39B54A] dark:text-white"><option value="">السنة</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select><select value={month} onChange={(e) => setMonth(e.target.value)} className="w-20 bg-gray-50/50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl py-2 text-center text-sm outline-none focus:border-[#39B54A] dark:text-white"><option value="">الشهر</option>{months.map(m => <option key={m} value={m}>{m}</option>)}</select><select value={day} onChange={(e) => setDay(e.target.value)} className="w-20 bg-gray-50/50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl py-2 text-center text-sm outline-none focus:border-[#39B54A] dark:text-white"><option value="">اليوم</option>{days.map(d => <option key={d} value={d}>{d}</option>)}</select></div></div></div>
-        {hasEmail ? (<InputField label={t('email')} icon={AtIcon} value={email} onChange={setEmail} placeholder="example@gmail.com" hasAction actionLabel="ليس لدي بريد" onActionClick={() => {setHasEmail(false); setEmail('');}} />) : (<div className="bg-[#39B54A]/5 border border-[#39B54A]/20 rounded-2xl p-4 flex items-center justify-between"><button type="button" onClick={() => setHasEmail(true)} className="text-[11px] font-black text-[#39B54A] underline">إضافة بريد إلكتروني</button><div className="text-right"><span className="text-[11px] font-black text-[#39B54A]">التسجيل بدون بريد</span></div></div>)}
-        <InputField label={t('password')} icon={Wrench} type={showPassword ? "text" : "password"} value={password} onChange={setPassword} placeholder="******" />
-        <InputField label="تكرار كلمة السر" icon={Wrench} type={showPassword ? "text" : "password"} value={confirmPassword} onChange={setConfirmPassword} placeholder="******" showPasswordToggle onTogglePassword={() => setShowPassword(!showPassword)} />
-        <div className="pt-4 text-center"><h3 className="text-base font-black text-gray-700 dark:text-white mb-5">{t('gender_select')}</h3><div className="space-y-4">{[{ id: 'male', label: t('male') }, { id: 'female', label: t('female') }].map((g) => (<button key={g.id} type="button" onClick={() => setGender(g.id as any)} className={`w-full h-16 flex items-center justify-between px-6 rounded-[1.2rem] border-2 transition-all ${gender === g.id ? 'border-[#39B54A] bg-[#39B54A]/5 dark:bg-[#39B54A]/20 shadow-sm' : 'border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700'}`}><span className="text-sm font-black text-gray-600 dark:text-white">{g.label}</span><div className={`w-7 h-7 rounded-full border-2 flex items-center justify-center ${gender === g.id ? 'border-[#39B54A]' : 'border-gray-300 dark:border-gray-600'}`}>{gender === g.id && <div className="w-4 h-4 rounded-full bg-[#39B54A] animate-scale-in"></div>}</div></button>))}</div></div>
-        <div className="pt-10"><button type="submit" disabled={loading} className="w-full h-16 bg-[#39B54A] hover:bg-[#2E943C] text-white font-black rounded-xl text-xl shadow-xl active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2">{loading ? <Loader2 className="w-6 h-6 animate-spin" /> : t('next')}</button></div>
-      </form>
+    <div className="w-full bg-gray-50 dark:bg-gray-900 min-h-screen pb-20 animate-fade-in relative overflow-x-hidden">
+      {/* Brand Header Accent */}
+      <div className="absolute top-0 left-0 w-full h-48 bg-gradient-to-br from-[#0F7143] to-[#064e3b] -skew-y-6 -translate-y-12 origin-top-left border-b-8 border-[#39B54A]/20"></div>
+      
+      <div className="relative z-10 px-4 pt-10">
+        <div className="flex items-center justify-between mb-8">
+           <button onClick={onBack} className="p-2 bg-white/10 backdrop-blur-md rounded-xl text-white hover:bg-white/20 transition-all active:scale-90">
+              <ArrowRight className="w-6 h-6" />
+           </button>
+           <div className="text-right">
+              <h1 className="text-2xl font-black text-white drop-shadow-md">{t('create_account')}</h1>
+              <p className="text-[10px] text-green-100/70 font-black uppercase tracking-widest mt-1">ابدأ رحلتك التعليمية الآن</p>
+           </div>
+        </div>
+
+        {/* Brand Icon Float */}
+        <div className="flex justify-center mb-10">
+           <div className="w-20 h-20 bg-white rounded-3xl rotate-6 flex items-center justify-center shadow-2xl relative group">
+              <div className="w-16 h-16 bg-gradient-to-br from-[#0F7143] to-[#39B54A] rounded-2xl flex items-center justify-center -rotate-6 transition-transform group-hover:rotate-0">
+                 <GraduationCap className="w-10 h-10 text-white" />
+              </div>
+              <div className="absolute -bottom-2 -right-2 w-8 h-8 bg-[#39B54A] rounded-xl flex items-center justify-center shadow-lg">
+                 <CheckCircle2 className="w-5 h-5 text-white" />
+              </div>
+           </div>
+        </div>
+
+        <form onSubmit={handleNextStep} className="space-y-5 max-w-sm mx-auto">
+          {formError && (
+            <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500 p-4 rounded-2xl flex items-start gap-3 animate-shake shadow-sm">
+              <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+              <p className="text-xs font-black text-red-600 dark:text-red-400 text-right leading-relaxed flex-1">{formError}</p>
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-[2.5rem] shadow-xl shadow-black/5 border border-gray-100 dark:border-gray-700 space-y-5">
+            <InputField label={t('first_name')} icon={UserCircle} value={firstName} onChange={setFirstName} placeholder="الاسم الاول" />
+            <InputField label={t('last_name')} icon={UserCircle} value={lastName} onChange={setLastName} placeholder="الاسم الاخير" />
+            <InputField label={t('username')} icon={AtIcon} value={username} onChange={setUsername} placeholder="Username" />
+            <InputField label={t('phone')} icon={Phone} value={phone} onChange={setPhone} placeholder="0900000000" />
+            
+            <div className="space-y-2">
+              <label className="block text-right text-[10px] font-black text-gray-400 uppercase tracking-widest mr-2">تاريخ الميلاد</label>
+              <div className="flex items-center gap-2">
+                <select value={year} onChange={(e) => setYear(e.target.value)} className="flex-1 bg-gray-50 dark:bg-gray-900 border-2 border-gray-100 dark:border-gray-700 rounded-2xl py-3 text-center text-xs font-black outline-none focus:border-primary dark:text-white appearance-none">
+                  <option value="">السنة</option>
+                  {years.map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
+                <select value={month} onChange={(e) => setMonth(e.target.value)} className="w-20 bg-gray-50 dark:bg-gray-900 border-2 border-gray-100 dark:border-gray-700 rounded-2xl py-3 text-center text-xs font-black outline-none focus:border-primary dark:text-white appearance-none">
+                  <option value="">الشهر</option>
+                  {months.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <select value={day} onChange={(e) => setDay(e.target.value)} className="w-20 bg-gray-50 dark:bg-gray-900 border-2 border-gray-100 dark:border-gray-700 rounded-2xl py-3 text-center text-xs font-black outline-none focus:border-primary dark:text-white appearance-none">
+                  <option value="">اليوم</option>
+                  {days.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+            </div>
+
+            {hasEmail ? (
+              <InputField label={t('email')} icon={AtIcon} value={email} onChange={setEmail} placeholder="example@gmail.com" hasAction actionLabel="تخطى" onActionClick={() => {setHasEmail(false); setEmail('');}} />
+            ) : (
+              <button type="button" onClick={() => setHasEmail(true)} className="w-full py-4 bg-primary/5 border-2 border-dashed border-primary/20 rounded-2xl text-[11px] font-black text-primary hover:bg-primary/10 transition-all flex items-center justify-center gap-2">
+                <Mail className="w-4 h-4" />
+                إضافة بريد إلكتروني للحماية
+              </button>
+            )}
+
+            <InputField label={t('password')} icon={Lock} type={showPassword ? "text" : "password"} value={password} onChange={setPassword} placeholder="******" />
+            <InputField label="تكرار كلمة السر" icon={Wrench} type={showPassword ? "text" : "password"} value={confirmPassword} onChange={setConfirmPassword} placeholder="******" showPasswordToggle onTogglePassword={() => setShowPassword(!showPassword)} />
+            
+            <div className="pt-2">
+              <h3 className="text-center text-[11px] font-black text-gray-400 mb-4 uppercase tracking-widest">{t('gender_select')}</h3>
+              <div className="flex gap-3">
+                {[{ id: 'male', label: t('male'), color: 'from-blue-500 to-blue-600' }, { id: 'female', label: t('female'), color: 'from-pink-500 to-pink-600' }].map((g) => (
+                  <button key={g.id} type="button" onClick={() => setGender(g.id as any)} 
+                    className={`flex-1 h-16 rounded-2xl border-2 transition-all flex flex-col items-center justify-center relative overflow-hidden group ${gender === g.id ? 'border-primary bg-primary/5' : 'border-gray-50 dark:border-gray-700 bg-gray-50 dark:bg-gray-900'}`}>
+                    <span className={`text-xs font-black transition-colors ${gender === g.id ? 'text-primary' : 'text-gray-400'}`}>{g.label}</span>
+                    {gender === g.id && <div className="absolute top-0 right-0 w-6 h-6 bg-primary flex items-center justify-center rounded-bl-xl"><Check className="w-3 h-3 text-white" /></div>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-6">
+            <button type="submit" disabled={loading} 
+              className="w-full h-16 bg-gradient-to-r from-[#0F7143] to-[#39B54A] text-white font-black rounded-[1.5rem] text-lg shadow-xl shadow-primary/20 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-3 border-b-4 border-[#0a5231]">
+              {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : <><span className="mt-1">{t('next')}</span><ArrowRight className={`w-6 h-6 ${dir === 'rtl' ? 'rotate-180' : ''}`} /></>}
+            </button>
+            <p className="text-center text-[10px] text-gray-400 mt-6 font-bold">بإكمالك للتسجيل، أنت توافق على شروط ClassEdu</p>
+          </div>
+        </form>
+      </div>
     </div>
   );
 };

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { ArrowRight, Search, Filter, Star, Tag, Bookmark, Check, BookOpen, ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowRight, Search, Filter, Star, Tag, Bookmark, Check, BookOpen, ArrowLeft, Loader2, Clock, X, Sparkles, Wand2 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { ref, onValue, update } from 'firebase/database';
 import { db, auth } from '../firebase';
@@ -8,13 +8,17 @@ import { db, auth } from '../firebase';
 interface CourseMarketPageProps {
   onBack: () => void;
   onNavigateToCourse: () => void;
+  userData?: any;
 }
 
-const CourseMarketPage: React.FC<CourseMarketPageProps> = ({ onBack, onNavigateToCourse }) => {
+const CourseMarketPage: React.FC<CourseMarketPageProps> = ({ onBack, onNavigateToCourse, userData }) => {
   const { t, dir } = useTheme();
   const [activeCategory, setActiveCategory] = useState(t('filter_all'));
   const [courses, setCourses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [comingSoonItem, setComingSoonItem] = useState<any>(null);
+  
+  const isAdmin = userData?.is_type === 'admin' || userData?.account_type === 'owner';
   
   // Use a simplified path for market, assuming admin publishes courses there
   // Path: courses/public_market
@@ -27,22 +31,27 @@ const CourseMarketPage: React.FC<CourseMarketPageProps> = ({ onBack, onNavigateT
               const list = Object.entries(data).map(([key, val]: [string, any]) => ({
                   id: key,
                   ...val,
-                  // Ensure saved status matches user (would require separate check in real app, simplified here)
                   isSaved: false 
-              }));
+              }))
+              .filter((c: any) => {
+                  const vis = c.visibility || 'public';
+                  if (vis === 'hidden') return false;
+                  if (vis === 'admins' && !isAdmin) return false;
+                  return true;
+              });
               setCourses(list);
           } else {
               // Fallback Mock Data if DB empty
               setCourses([
-                { id: '1', title: "أساسيات الرياضيات", instructor: "أ. محمد عبيد", rating: 4.9, students: 1200, image: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=400&q=80", category: "رياضيات", tag: t('most_requested') },
-                { id: '2', title: "الفيزياء المبسطة", instructor: "د. رفيعة", rating: 4.5, students: 850, image: "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?w=400&q=80", category: "علوم", tag: "ثانوي" },
-                { id: '3', title: "اللغة الإنجليزية للمبتدئين", instructor: "عزمي محمد", rating: 4.8, students: 2000, image: "https://images.unsplash.com/photo-1543269865-cbf427effbad?w=400&q=80", category: "لغات", tag: "عام" },
+                { id: '1', title: "أساسيات الرياضيات", instructor: "أ. محمد عبيد", rating: 4.9, students: 1200, image: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=400&q=80", category: "رياضيات", tag: t('most_requested'), visibility: 'public' },
+                { id: '2', title: "الفيزياء المبسطة", instructor: "د. رفيعة", rating: 4.5, students: 850, image: "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?w=400&q=80", category: "علوم", tag: "ثانوي", visibility: 'public' },
+                { id: '3', title: "اللغة الإنجليزية للمبتدئين", instructor: "عزمي محمد", rating: 4.8, students: 2000, image: "https://images.unsplash.com/photo-1543269865-cbf427effbad?w=400&q=80", category: "لغات", tag: "عام", visibility: 'public' },
               ]);
           }
           setLoading(false);
       });
       return () => unsubscribe();
-  }, [t]);
+  }, [t, isAdmin]);
 
   const categories = [t('filter_all'), "رياضيات", "علوم", "لغة عربية", "لغات", "مهارات", "فنون"];
 
@@ -134,13 +143,22 @@ const CourseMarketPage: React.FC<CourseMarketPageProps> = ({ onBack, onNavigateT
          ) : filteredCourses.map(course => (
             <div 
               key={course.id} 
-              onClick={onNavigateToCourse}
-              className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              onClick={() => {
+                  if (course.visibility === 'soon') {
+                      setComingSoonItem(course);
+                  } else {
+                      onNavigateToCourse();
+                  }
+              }}
+              className={`bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group ${course.visibility === 'soon' ? 'opacity-70 grayscale-[0.5]' : ''}`}
             >
                <div className="relative aspect-[4/3]">
                   <img src={course.image} alt={course.title} className="w-full h-full object-cover" />
+                  {course.visibility === 'soon' && (
+                     <div className="absolute top-2 right-2 bg-orange-500 text-white text-[8px] font-black px-2 py-0.5 rounded-full z-10 animate-pulse">قريباً</div>
+                  )}
                   {course.tag && (
-                     <div className={`absolute top-2 bg-yellow-400 text-black text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm ${dir === 'rtl' ? 'right-2' : 'left-2'}`}>
+                     <div className={`absolute top-2 bg-yellow-400 text-black text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm ${dir === 'rtl' && course.visibility !== 'soon' ? 'right-2' : 'left-2'}`}>
                         <Tag className="w-3 h-3" /> {course.tag}
                      </div>
                   )}
@@ -170,10 +188,44 @@ const CourseMarketPage: React.FC<CourseMarketPageProps> = ({ onBack, onNavigateT
                </div>
             </div>
          ))}
-      </div>
-
-    </div>
-  );
-};
+            </div>
+      
+            {/* Coming Soon distinguished message */}
+            {comingSoonItem && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/40 backdrop-blur-md animate-fade-in">
+                    <div className="bg-white dark:bg-gray-900 w-full max-w-sm rounded-[3rem] overflow-hidden shadow-2xl animate-slide-up relative">
+                        <div className="h-32 bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center relative">
+                            <div className="absolute top-4 right-4">
+                                <button onClick={() => setComingSoonItem(null)} className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-full backdrop-blur-md transition-all">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+                            <div className="w-20 h-20 bg-white/20 rounded-3xl backdrop-blur-md flex items-center justify-center text-white animate-bounce shadow-xl border border-white/30">
+                                <Clock className="w-10 h-10" />
+                            </div>
+                            <Sparkles className="absolute left-10 top-10 w-6 h-6 text-yellow-200 animate-pulse" />
+                            <Wand2 className="absolute right-10 bottom-6 w-8 h-8 text-orange-200 opacity-50 rotate-12" />
+                        </div>
+                        
+                        <div className="p-8 text-center">
+                            <h3 className="text-xl font-black text-gray-800 dark:text-white mb-3">هذا الكورس سيتوفر قريباً!</h3>
+                            <p className="text-[11px] text-gray-500 font-bold leading-relaxed">
+                                نحن نعمل جاهدين على تجهيز {comingSoonItem.title} لنقدم لك تجربة تعليمية استثنائية. <br />
+                                ترقب الإطلاق قريباً! 🎓✨
+                            </p>
+                            
+                            <button 
+                              onClick={() => setComingSoonItem(null)}
+                              className="w-full mt-8 py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-sm shadow-xl shadow-orange-500/30 active:scale-95 transition-all flex items-center justify-center gap-2"
+                            >
+                                سأكون في الانتظار! 🚀
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+          </div>
+        );
+      };
 
 export default CourseMarketPage;

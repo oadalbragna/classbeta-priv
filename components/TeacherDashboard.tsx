@@ -1,15 +1,18 @@
 
 import React from 'react';
-import { BarChart3, Users, DollarSign, UploadCloud, CheckCircle, Clock, FileQuestion, Video, LayoutDashboard, ArrowRight, ArrowLeft, BookOpen, Layers } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, BookOpen, CheckCircle, ClipboardList, Clock, DollarSign, FileQuestion, FileText, Layers, LayoutDashboard, UploadCloud, Users, Video } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 
 interface TeacherDashboardProps {
   onNavigate?: (page: string) => void;
   onBack?: () => void;
+  userData?: any;
 }
 
-const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate, onBack }) => {
+const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate, onBack, userData }) => {
   const { t, dir } = useTheme();
+  
+  const isPrivateSchool = userData?.account_type === 'private_school';
   
   const BRAND = {
     TOP_ICON: "https://i.ibb.co/TxBdhydH/top-icon.png",
@@ -95,6 +98,51 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate, onBack 
            </div>
            <span className="text-xs font-black text-gray-700 dark:text-white">{t('create_quiz')}</span>
         </button>
+
+        {isPrivateSchool && (
+            <div className="grid grid-cols-2 gap-4 col-span-2">
+                <button 
+                    onClick={() => onNavigate && onNavigate('private-school-attendance')}
+                    className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 rounded-[2rem] shadow-sm hover:border-blue-500 transition-all flex flex-col items-center justify-center gap-3 h-32 active:scale-95 group"
+                >
+                    <div className="bg-blue-50 p-3 rounded-2xl text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                        <CheckCircle className="w-6 h-6" />
+                    </div>
+                    <span className="text-[10px] font-black text-gray-700 dark:text-white text-center">رصد حضور الطلاب</span>
+                </button>
+
+                <button 
+                    onClick={() => onNavigate && onNavigate('private-school-live-setup')}
+                    className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 rounded-[2rem] shadow-sm hover:border-red-500 transition-all flex flex-col items-center justify-center gap-3 h-32 active:scale-95 group"
+                >
+                    <div className="bg-red-50 p-3 rounded-2xl text-red-600 group-hover:bg-red-600 group-hover:text-white transition-colors relative">
+                        <Video className="w-6 h-6" />
+                        <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full animate-ping"></span>
+                    </div>
+                    <span className="text-[10px] font-black text-gray-700 dark:text-white text-center">بدء حصة مباشرة</span>
+                </button>
+
+                <button 
+                    onClick={() => onNavigate && onNavigate('private-school-exam-setup')}
+                    className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 rounded-[2rem] shadow-sm hover:border-purple-500 transition-all flex flex-col items-center justify-center gap-3 h-32 active:scale-95 group"
+                >
+                    <div className="bg-purple-50 p-3 rounded-2xl text-purple-600 group-hover:bg-purple-600 group-hover:text-white transition-colors">
+                        <ClipboardList className="w-6 h-6" />
+                    </div>
+                    <span className="text-[10px] font-black text-gray-700 dark:text-white text-center">جدولة اختبار</span>
+                </button>
+
+                <button 
+                    onClick={() => onNavigate && onNavigate('private-school-summary-upload')}
+                    className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 rounded-[2rem] shadow-sm hover:border-emerald-500 transition-all flex flex-col items-center justify-center gap-3 h-32 active:scale-95 group"
+                >
+                    <div className="bg-emerald-50 p-3 rounded-2xl text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                        <FileText className="w-6 h-6" />
+                    </div>
+                    <span className="text-[10px] font-black text-gray-700 dark:text-white text-center">رفع ملخص</span>
+                </button>
+            </div>
+        )}
       </div>
 
       <div className="space-y-3 pb-10">

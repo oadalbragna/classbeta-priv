@@ -156,6 +156,7 @@ const LectureViewPage: React.FC<LectureViewPageProps> = ({
   // Comments State (Real Data)
   const [commentsList, setCommentsList] = useState<Comment[]>([]);
   const [userFollowStatus, setUserFollowStatus] = useState<Record<string, boolean>>({});
+  const [isFinished, setIsFinished] = useState(false);
 
   // Use local data or props (No Firebase Auth check directly)
   const currentUserUid = userData?.user_id || userData?.uid;
@@ -176,7 +177,15 @@ const LectureViewPage: React.FC<LectureViewPageProps> = ({
     const likesCountRef = ref(db, `engagement/likes_count/${lessonId}`);
     onValue(likesCountRef, (snap) => setLikesCount(snap.val() || 0));
 
-  }, [lessonId, currentUserUid]);
+    // Check Finished Progress
+    const contextId = lessonData?.contextId || 'general';
+    const subjectId = lessonData?.subjectId;
+    if (subjectId) {
+        const finishedRef = ref(db, `users/progress/${currentUserUid}/${contextId}/${subjectId}/completed_lessons/${lessonId}`);
+        onValue(finishedRef, (snap) => setIsFinished(snap.exists()));
+    }
+
+  }, [lessonId, currentUserUid, lessonData]);
 
 
   // 2. Fetch Comments
@@ -220,7 +229,10 @@ const LectureViewPage: React.FC<LectureViewPageProps> = ({
 
     const updateTime = () => setCurrentTime(video.currentTime);
     const updateDuration = () => setDuration(video.duration);
-    const onEnd = () => setIsPlaying(false);
+    const onEnd = () => {
+        setIsPlaying(false);
+        if (!isFinished) handleComplete();
+    };
     // Listen to actual video state
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
@@ -238,7 +250,7 @@ const LectureViewPage: React.FC<LectureViewPageProps> = ({
       video.removeEventListener('play', onPlay);
       video.removeEventListener('pause', onPause);
     };
-  }, []);
+  }, [isFinished, lessonData, currentUserUid]); // Added dependencies for auto-complete
 
   const togglePlay = () => {
     const video = videoRef.current;
@@ -315,6 +327,23 @@ const LectureViewPage: React.FC<LectureViewPageProps> = ({
   };
 
   // --- Interaction Handlers ---
+
+  const handleComplete = async () => {
+    if (!currentUserUid || !lessonId || !lessonData?.subjectId) return;
+    
+    const contextId = lessonData.contextId || 'general';
+    const completeRef = ref(db, `users/progress/${currentUserUid}/${contextId}/${lessonData.subjectId}/completed_lessons/${lessonId}`);
+    
+    try {
+        if (isFinished) {
+            await remove(completeRef);
+        } else {
+            await set(completeRef, true);
+        }
+    } catch (e) {
+        console.error("Error toggling complete:", e);
+    }
+  };
 
   const handleLike = async () => {
       if (!currentUserUid) return alert("يرجى تسجيل الدخول");
@@ -573,6 +602,14 @@ const LectureViewPage: React.FC<LectureViewPageProps> = ({
               >
                  <ThumbsUp className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
                  <span className="text-xs font-bold">{likesCount > 0 ? likesCount : 'أعجبني'}</span>
+              </button>
+
+              <button 
+                onClick={handleComplete}
+                className={`flex-1 py-2 rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 ${isFinished ? 'bg-emerald-500 text-white shadow-md' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+              >
+                 <Check className={`w-4 h-4 ${isFinished ? 'stroke-[3px]' : ''}`} />
+                 <span className="text-xs font-bold">{isFinished ? 'مكتمل' : 'إكمال'}</span>
               </button>
               
               <button 

@@ -6,8 +6,26 @@ export enum AccountType {
   STUDENT = 'student',
   USER = 'user',
   UNIVERSITY = 'university',
+  PRIVATE_SCHOOL = 'private_school',
   ADMIN = 'admin',
   OWNER = 'owner'
+}
+
+export enum UniversityAdminRole {
+  DEAN = 'dean',
+  REGISTRAR = 'registrar',
+  VICE_DEAN = 'vice_dean',
+  DEPARTMENT_HEAD = 'dept_head',
+  ACADEMIC_AFFAIRS = 'academic_affairs',
+  FINANCIAL_OFFICER = 'financial_officer'
+}
+
+export enum PrivateSchoolAdminRole {
+  PRINCIPAL = 'principal',
+  VICE_PRINCIPAL = 'vice_principal',
+  ACADEMIC_SUPERVISOR = 'academic_supervisor',
+  ACCOUNTANT = 'accountant',
+  STUDENT_AFFAIRS = 'student_affairs'
 }
 
 export type AuthMode = 'login' | 'register';
@@ -42,6 +60,168 @@ export interface University {
   full_address: string;
 }
 
+export interface PrivateSchool {
+  id: string;
+  name: string;
+  logo?: string;
+  identity_image?: string;
+  primary_color?: string; // For White Labeling
+  country: string;
+  city: string;
+  detailed_address: string;
+  contact_phone: string;
+  email: string;
+  curriculum_type: 'sudanese' | 'egyptian' | 'british' | 'american' | 'special';
+  foundation_year: number;
+  registration_fees?: number;
+  status: 'active' | 'under_review';
+}
+
+export interface PrivateSchoolStudent {
+  uid: string;
+  name: string;
+  academic_id: string;
+  photo?: string;
+  parent_name: string;
+  parent_phone: string;
+  parent_uid?: string; // Link to parent account
+  status: 'regular' | 'transferred' | 'dismissed';
+  financials?: {
+    total_fees: number;
+    paid: number;
+    remaining: number;
+    installments: Array<{
+      id: string;
+      amount: number;
+      due_date: number;
+      status: 'paid' | 'pending';
+    }>;
+  };
+}
+
+export interface PrivateSchoolAttendance {
+  id: string;
+  student_uid: string;
+  date: string; // YYYY-MM-DD
+  status: 'present' | 'absent' | 'late';
+  note?: string;
+  recorded_by: string; // Teacher UID
+}
+
+export interface PrivateSchoolDocument {
+  id: string;
+  student_uid: string;
+  title: string;
+  type: 'birth_certificate' | 'id_card' | 'vaccination' | 'other';
+  url: string;
+  upload_date: number;
+}
+
+export interface PrivateSchoolAnnouncement {
+  id: string;
+  school_id: string;
+  title: string;
+  content: string;
+  target_audience: 'all' | 'students' | 'parents' | 'staff';
+  date_posted: number;
+  author_uid: string;
+}
+
+export interface PrivateSchoolSubject {
+  id: string;
+  name: string;
+  grade_id: string; // The grade this subject belongs to
+  teacher_uid?: string;
+  credits?: number;
+}
+
+export interface PrivateSchoolResult {
+  student_uid: string;
+  subject_id: string;
+  exam_type: 'monthly' | 'midterm' | 'final';
+  score: number;
+  total_possible: number;
+  date: number;
+}
+
+export interface PrivateSchoolExam {
+  id: string;
+  title: string;
+  school_id: string;
+  grade_id: string;
+  subject_id: string;
+  start_time: number; // Timestamp
+  duration_minutes: number;
+  questions: Question[];
+  status: 'scheduled' | 'active' | 'completed';
+  created_by: string;
+}
+
+export interface PrivateSchoolTimetable {
+  grade_id: string;
+  day: 'saturday' | 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday';
+  periods: Array<{
+    subject_id: string;
+    start_time: string; // HH:mm
+    end_time: string;
+  }>;
+}
+
+export interface PrivateSchoolTransport {
+  id: string;
+  bus_number: string;
+  driver_name: string;
+  driver_phone: string;
+  route_description: string;
+  capacity: number;
+  students_assigned?: Record<string, boolean>;
+}
+
+export interface PrivateSchoolWeeklyReport {
+  student_uid: string;
+  week_start: number;
+  attendance_rate: number;
+  average_score: number;
+  behavior_summary: 'excellent' | 'good' | 'needs_improvement';
+  teacher_notes: string;
+}
+
+export interface PrivateSchoolBadge {
+  id: string;
+  name: string;
+  icon: string; // Emoji or Icon Name
+  description: string;
+  points_required: number;
+  color: string;
+}
+
+export interface PrivateSchoolRewardAction {
+  student_uid: string;
+  points: number;
+  reason: string;
+  timestamp: number;
+}
+
+export interface PrivateSchoolSummary {
+  id: string;
+  title: string;
+  subject_id: string;
+  grade_id: string;
+  file_url: string;
+  description?: string;
+  upload_date: number;
+  uploaded_by: string; // Teacher UID
+}
+
+export interface PrivateSchoolTeacherRating {
+  id: string;
+  teacher_uid: string;
+  student_uid: string;
+  rating: number; // 1-5
+  comment?: string;
+  timestamp: number;
+}
+
 export interface College {
   college_id: string;
   name_college: string;
@@ -62,7 +242,7 @@ export interface Semester {
 export type BanType = 'temporary' | 'permanent' | 'chat_only' | 'group_only' | 'interaction_only' | 'friends_only';
 
 export interface UserSchema {
-  account_type: 'school' | 'university';
+  account_type: 'school' | 'university' | 'private_school';
   is_type: 'student' | 'tetcher' | 'user';
   is_user_ban: 'true' | 'false';
   username: string;
@@ -74,6 +254,12 @@ export interface UserSchema {
     department_id: string;
     semester_id: string;
   };
+  private_school_data?: {
+    school_id: string;
+    stage_id: string;
+    grade_id: string;
+  };
+  admin_role?: UniversityAdminRole | PrivateSchoolAdminRole;
 }
 
 export interface AccountOption {
@@ -110,7 +296,7 @@ export interface QuizConfiguration {
   questions: Question[];
 }
 
-export type StaffContext = 'school' | 'university';
+export type StaffContext = 'school' | 'university' | 'private_school';
 export type StaffCategory = 'teachers' | 'professors' | 'assistants' | 'admins' | 'counselors';
 export type StaffRole = 'admin' | 'editor' | 'viewer';
 

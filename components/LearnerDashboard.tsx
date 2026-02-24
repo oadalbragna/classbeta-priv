@@ -5,11 +5,12 @@ import {
   Globe, Layout, ChevronRight, Filter, ArrowRight, Layers, Loader2, 
   Monitor, Cpu, ChevronLeft, Terminal, Briefcase, Camera, PenTool, 
   Activity, DollarSign, PlayCircle, Lock, Award, CheckCircle2,
-  GraduationCap, Signal, User, LayoutGrid, FileText, ArrowLeft, Clock, Megaphone, Star, Trophy, ExternalLink
+  GraduationCap, Signal, User, LayoutGrid, FileText, ArrowLeft, Clock, Megaphone, Star, Trophy, ExternalLink, X, Sparkles, Wand2
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { ref, onValue, get } from 'firebase/database';
 import { db } from '../firebase';
+import GlobalSearchOverlay from './GlobalSearchOverlay';
 
 interface LearnerDashboardProps {
   onNavigate: (page: string, data?: any) => void;
@@ -119,9 +120,11 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
   const [config, setConfig] = useState<{welcomeMessage?: string, welcomeImage?: string}>({});
   const [news, setNews] = useState<any[]>([]);
   const [slides, setSlides] = useState<any[]>([]);
+  const [showSearch, setShowSearch] = useState(false);
 
   // Search
   const [searchQuery, setSearchQuery] = useState('');
+  const [comingSoonItem, setComingSoonItem] = useState<any>(null);
 
   // Helper to parse dynamic tags in news
   const parseNewsText = (text: string) => {
@@ -161,20 +164,33 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
           if (snapshot.exists()) {
               const data = snapshot.val();
               // Transform nested object to array, ignoring config/news/slider nodes - NO LONGER NEEDED TO FILTER as they are in 'home' now, but 'hub' only contains categories.
+              const isAdmin = userData?.is_type === 'admin' || userData?.account_type === 'owner';
+              
+              // التحقق من صلاحية الظهور
+              const isVisible = (item: any) => {
+                  if (isAdmin) return item.visibility !== 'hidden'; 
+                  const v = item.visibility || 'public';
+                  return v === 'public' || v === 'soon' || v === 'coming_soon';
+              };
+
               const list = Object.entries(data)
-                //.filter(([k]) => k !== 'config' && k !== 'news' && k !== 'slider') // Remove this filter as we are pointing to /hub
                 .map(([catKey, catVal]: [string, any]) => ({
                   id: catKey,
                   ...catVal,
-                  tracks: catVal.tracks ? Object.entries(catVal.tracks).map(([trackKey, trackVal]: [string, any]) => ({
+                  tracks: catVal.tracks ? Object.entries(catVal.tracks)
+                    .map(([trackKey, trackVal]: [string, any]) => ({
                       id: trackKey,
                       ...trackVal,
                       courses: trackVal.subjects ? Object.entries(trackVal.subjects).map(([courseKey, courseVal]: [string, any]) => ({
                           id: courseKey,
                           ...courseVal
                       })) : []
-                  })) : []
-              }));
+                    }))
+                    .filter(([_, t]: any) => isVisible(t)) // فلترة المسارات
+                    .map(([_, t]) => t)
+                  : []
+                }))
+                .filter(cat => isVisible(cat)); // فلترة المجالات
               
               setCategories(list);
               if (list.length > 0 && !activeCategory) {
@@ -189,7 +205,19 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
   }, []);
 
   const handleTrackSelect = (track: any) => {
+      if (track.visibility === 'soon' || track.visibility === 'coming_soon') {
+          setComingSoonItem({ title: track.title, type: 'مسار' });
+          return;
+      }
       setSelectedTrack(track);
+  };
+
+  const handleCategorySelect = (cat: any) => {
+      if (cat.visibility === 'soon' || cat.visibility === 'coming_soon') {
+          setComingSoonItem({ title: cat.label, type: 'مجال' });
+          return;
+      }
+      setActiveCategory(cat);
   };
 
   const handleCourseSelect = (course: any) => {
@@ -263,17 +291,21 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
                   </div>
 
                   {selectedTrack.courses.length > 0 ? (
-                      selectedTrack.courses.map((course: any, idx: number) => {
+                      selectedTrack.courses
+                        .filter((c: any) => c.status === 'published')
+                        .map((course: any, idx: number) => {
                         const unitsCount = course.structure?.units ? Object.keys(course.structure.units).length : 0;
                         const projectsCount = course.projects ? Object.keys(course.projects).length : 0;
                         const hasCert = course.settings?.certificate_enabled;
+                        const isFeatured = course.settings?.is_featured;
                         
                         return (
                             <button 
                                 key={course.id} 
                                 onClick={() => handleCourseSelect(course)}
-                                className="w-full bg-white dark:bg-gray-800 p-5 rounded-[2.2rem] border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col gap-4 group active:scale-[0.98] transition-all hover:border-primary/30"
+                                className="w-full bg-white dark:bg-gray-800 p-5 rounded-[2.2rem] border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col gap-4 group active:scale-[0.98] transition-all hover:border-primary/30 relative overflow-hidden"
                             >
+                                {isFeatured && <div className="absolute top-0 left-0 bg-yellow-400 text-white text-[7px] font-black px-2 py-0.5 rounded-br-xl shadow-sm z-10 animate-pulse">موصى به</div>}
                                 <div className="flex justify-between items-start w-full">
                                     <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors shadow-sm ${idx === 0 ? 'bg-primary/10 text-primary' : 'bg-gray-50 dark:bg-gray-700 text-gray-400'}`}>
                                         {idx === 0 ? <PlayCircle className="w-6 h-6" /> : <Lock className="w-5 h-5" />}
@@ -281,7 +313,8 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
                                     <div className="text-right flex-1 mr-4">
                                         <div className="flex justify-end gap-2 mb-1">
                                             {hasCert && <span className="text-[8px] bg-yellow-50 text-yellow-600 px-1.5 py-0.5 rounded font-black border border-yellow-100">شهادة</span>}
-                                            <span className="text-[8px] bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 px-2 py-0.5 rounded font-bold">{course.code || 'CS-101'}</span>
+                                            <span className="text-[8px] bg-purple-50 text-purple-600 px-2 py-0.5 rounded font-black border border-purple-100 uppercase">{course.difficulty || 'مبتدئ'}</span>
+                                            <span className="text-[8px] bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 px-2 py-0.5 rounded font-bold">{course.code || 'LEARN'}</span>
                                         </div>
                                         <h4 className="font-black text-gray-800 dark:text-white text-sm leading-tight">{course.name}</h4>
                                         <p className="text-[10px] text-gray-400 mt-1 line-clamp-1">{course.description || 'محتوى تعليمي شامل'}</p>
@@ -295,10 +328,16 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
                                         <span className="flex items-center gap-1"><Layers className="w-3 h-3" /> {unitsCount} وحدات</span>
                                         {projectsCount > 0 && <span className="flex items-center gap-1 text-blue-500"><Briefcase className="w-3 h-3" /> {projectsCount} مشاريع</span>}
                                     </div>
-                                    {course.staff?.instructor && (
+                                    {course.team && Object.values(course.team).length > 0 ? (
+                                        <div className="flex items-center -space-x-2 flex-row-reverse">
+                                            {Object.values(course.team).slice(0, 3).map((m: any, i) => (
+                                                <img key={i} src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-5 h-5 rounded-full border-2 border-white dark:border-gray-800 object-cover" title={m.name} />
+                                            ))}
+                                        </div>
+                                    ) : (
                                         <div className="flex items-center gap-1.5 pl-1">
                                             <div className="w-4 h-4 rounded-full bg-gray-200 overflow-hidden"><User className="w-full h-full p-0.5 text-gray-500" /></div>
-                                            <span>{course.staff.instructor}</span>
+                                            <span>أكاديمية كلاس</span>
                                         </div>
                                     )}
                                 </div>
@@ -387,16 +426,21 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
           )}
       </div>
 
-      {/* 3. Search Bar */}
-      <div className="relative mb-6">
-         <input 
-           type="text" 
-           placeholder="ابحث عن مهارة أو مسار..." 
-           value={searchQuery}
-           onChange={(e) => setSearchQuery(e.target.value)}
-           className="w-full h-14 bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-[1.5rem] px-5 pr-12 text-right text-sm font-bold outline-none focus:border-primary shadow-sm dark:text-white transition-all focus:ring-4 focus:ring-primary/5"
-         />
-         <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+      {/* 3. Search Bar (Global) */}
+      <div className="relative mb-6 group">
+         <div className="absolute -inset-1 bg-gradient-to-r from-blue-600/20 to-indigo-500/20 rounded-2xl blur opacity-25 group-hover:opacity-50 transition-all"></div>
+         <button 
+           onClick={() => setShowSearch(true)}
+           className="w-full h-14 bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-[1.5rem] px-5 flex items-center justify-between group active:scale-[0.98] transition-all relative z-10 shadow-sm"
+         >
+           <div className="flex items-center gap-3">
+             <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
+               <Search className="w-5 h-5" />
+             </div>
+             <span className="text-xs font-black text-gray-400">ابحث عن مهارة، مسار، أو مادة...</span>
+           </div>
+           <div className="px-2 py-1 bg-gray-50 dark:bg-gray-900 rounded-lg text-[8px] font-black text-gray-400 tracking-widest">GLOBAL</div>
+         </button>
       </div>
 
       {loading ? (
@@ -411,14 +455,16 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
                 {categories.map(cat => {
                     const CatIcon = getIcon(cat.icon);
                     const isActive = activeCategory?.id === cat.id;
+                    const isSoon = cat.visibility === 'coming_soon';
                     return (
                         <button 
                             key={cat.id}
-                            onClick={() => setActiveCategory(cat)}
-                            className={`px-5 py-3 rounded-[1.2rem] text-[11px] font-black whitespace-nowrap transition-all flex items-center gap-2 border shadow-sm ${isActive ? 'bg-gray-900 text-white border-gray-900 scale-105' : 'bg-white dark:bg-gray-800 text-gray-500 border-gray-100 dark:border-gray-700 hover:bg-gray-50'}`}
+                            onClick={() => handleCategorySelect(cat)}
+                            className={`px-5 py-3 rounded-[1.2rem] text-[11px] font-black whitespace-nowrap transition-all flex items-center gap-2 border shadow-sm ${isActive ? 'bg-gray-900 text-white border-gray-900 scale-105' : 'bg-white dark:bg-gray-800 text-gray-500 border-gray-100 dark:border-gray-700 hover:bg-gray-50'} ${isSoon ? 'opacity-70 grayscale-[0.5]' : ''}`}
                         >
                             <CatIcon className="w-4 h-4" />
                             <span>{cat.label}</span>
+                            {isSoon && <span className="text-[7px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full">قريباً</span>}
                         </button>
                     );
                 })}
@@ -498,6 +544,55 @@ const LearnerDashboard: React.FC<LearnerDashboardProps> = ({ onNavigate, userDat
 
           </>
       )}
+
+      {/* Coming Soon distinguished message */}
+      {comingSoonItem && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/40 backdrop-blur-md animate-fade-in">
+              <div className="bg-white dark:bg-gray-900 w-full max-w-sm rounded-[3rem] overflow-hidden shadow-2xl animate-slide-up relative">
+                  <div className="h-32 bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center relative">
+                      <div className="absolute top-4 right-4">
+                          <button onClick={() => setComingSoonItem(null)} className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-full backdrop-blur-md transition-all">
+                              <X className="w-5 h-5" />
+                          </button>
+                      </div>
+                      <div className="w-20 h-20 bg-white/20 rounded-3xl backdrop-blur-md flex items-center justify-center text-white animate-bounce shadow-xl border border-white/30">
+                          <Clock className="w-10 h-10" />
+                      </div>
+                      <Sparkles className="absolute left-10 top-10 w-6 h-6 text-yellow-200 animate-pulse" />
+                      <Wand2 className="absolute right-10 bottom-6 w-8 h-8 text-indigo-200 opacity-50 rotate-12" />
+                  </div>
+                  
+                  <div className="p-8 text-center">
+                      <h3 className="text-xl font-black text-gray-800 dark:text-white mb-3">هذا ال{comingSoonItem.type} سيتوفر قريباً!</h3>
+                      <p className="text-[11px] text-gray-500 font-bold leading-relaxed">
+                          نحن نعمل جاهدين على تجهيز {comingSoonItem.title} لنقدم لك تجربة تعليمية مذهلة. <br />
+                          ترقب الإطلاق قريباً في كلاس! 🚀✨
+                      </p>
+                      
+                      <button 
+                        onClick={() => setComingSoonItem(null)}
+                        className="w-full mt-8 py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-sm shadow-xl shadow-indigo-500/30 active:scale-95 transition-all flex items-center justify-center gap-2"
+                      >
+                          سأكون في الانتظار! 🎓
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
+
+      <GlobalSearchOverlay 
+        isOpen={showSearch} 
+        onClose={() => setShowSearch(false)} 
+        onNavigate={onNavigate} 
+        userData={userData}
+        dataSources={{
+            subjects: categories.flatMap(cat => cat.tracks.flatMap((t: any) => t.courses)),
+            lessons: [], 
+            exams: [],
+            docs: [],
+            liveSessions: []
+        }}
+      />
 
     </div>
   );

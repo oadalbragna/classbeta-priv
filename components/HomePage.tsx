@@ -1,12 +1,15 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Bell, Search, Clock, Star, FileText, Drama, 
   LayoutDashboard, ShieldAlert, Download, Sparkles, Zap, ArrowLeft,
-  X, Mic, SlidersHorizontal, MessageCircle, Calendar, Bookmark, User, ArrowRight
+  X, Mic, SlidersHorizontal, MessageCircle, Calendar, Bookmark, User, ArrowRight,
+  GraduationCap, LogOut, Video, ClipboardList, BookOpen, Quote, ChevronLeft, Building2
 } from 'lucide-react';
 import { AccountType } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
+import { ref, onValue, query, orderByChild, limitToLast } from 'firebase/database';
+import { db } from '../firebase';
 import IntermediateDashboard from './IntermediateDashboard';
 import SecondaryDashboard from './SecondaryDashboard';
 import UniversityStudentDashboard from './UniversityStudentDashboard';
@@ -18,13 +21,14 @@ interface HomePageProps {
   onNavigate: (page: string, data?: any) => void;
   accountType?: AccountType;
   userData?: any;
+  branding?: {
+    BANNER: string;
+    NAME: string;
+    ICON: string;
+    ICON_WHITE?: string;
+    LOGO_ONLY?: string;
+  };
 }
-
-const BRAND = {
-  TOP_ICON: "https://i.ibb.co/TxBdhydH/top-icon.png",
-  BANNER_WHITE: "https://i.ibb.co/PvNMWGvk/banner-icon.jpg",
-  LOGO_ONLY: "https://i.ibb.co/DgMWQLgj/Picsart-26-02-03-01-54-33-647.png"
-};
 
 const QuickMenu = ({ onNavigate }: { onNavigate: (page: string, data?: any) => void }) => {
   const { t, dir } = useTheme();
@@ -83,13 +87,71 @@ const AttachmentCard: React.FC<{ title: string; size: string; type: string; dir:
   </div>
 );
 
-const HomePage: React.FC<HomePageProps> = ({ onNavigate, accountType, userData }) => {
+const HomePage: React.FC<HomePageProps> = ({ onNavigate, accountType, userData, branding }) => {
   const { t, dir, lang } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeStoryView, setActiveStoryView] = useState<{list: any[], index: number} | null>(null);
+  const [activeLive, setActiveLive] = useState<any>(null);
+  const [activeExams, setActiveExams] = useState<any[]>([]);
+
+  // Private School Live & Exam Listener
+  useEffect(() => {
+    if (userData?.account_type === 'private_school' && userData.private_school_data) {
+        const { school_id, grade_id } = userData.private_school_data;
+        
+        // 1. Live Stream Listener
+        const liveRef = ref(db, `priv_sch/active_streams/${school_id}_${grade_id}`);
+        const unsubLive = onValue(liveRef, (snap) => {
+            if (snap.exists()) {
+                const liveBasic = snap.val();
+                onValue(ref(db, `priv_sch/live/${school_id}/${liveBasic.liveId}`), (fullSnap) => {
+                    setActiveLive(fullSnap.val());
+                });
+            } else {
+                setActiveLive(null);
+            }
+        });
+
+        // 2. Exam Listener
+        const examRef = ref(db, `priv_sch/exams/${school_id}`);
+        const unsubExams = onValue(examRef, (snap) => {
+            if (snap.exists()) {
+                const list = Object.values(snap.val()).filter((ex: any) => 
+                    ex.grade_id === grade_id && ex.status !== 'completed'
+                );
+                setActiveExams(list);
+            } else {
+                setActiveExams([]);
+            }
+        });
+
+        return () => {
+            unsubLive();
+            unsubExams();
+        };
+    }
+  }, [userData]);
   
+  const BRAND = {
+    TOP_ICON: branding?.ICON || "https://i.ibb.co/TxBdhydH/top-icon.png",
+    BANNER_WHITE: branding?.ICON_WHITE || "https://i.ibb.co/PvNMWGvk/banner-icon.jpg",
+    LOGO_ONLY: branding?.LOGO_ONLY || "https://i.ibb.co/DgMWQLgj/Picsart-26-02-03-01-54-33-647.png",
+    NAME: branding?.NAME || "ClassEdu"
+  };
+
   if (userData?.account_type === 'university') {
-    return <UniversityStudentDashboard onNavigate={onNavigate} userData={userData} />;
+    if (userData?.is_type === 'student') {
+        return <UniversityStudentDashboard onNavigate={onNavigate} userData={userData} />;
+    }
+    // University Staff (Admin/Teacher) should see the home page or be redirected to their dashboard
+    // For now, let them see the regular home page with its quick menu
+  }
+
+  if (userData?.account_type === 'private_school') {
+      // For private school students, we can show a specific dashboard or the general school dashboards based on their stage
+      if (userData?.private_school_data?.stage_id === 'primary') return <PrimaryDashboard onNavigate={onNavigate} userData={userData} />;
+      if (userData?.private_school_data?.stage_id === 'intermediate') return <IntermediateDashboard onNavigate={onNavigate} userData={userData} />;
+      if (userData?.private_school_data?.stage_id === 'secondary') return <SecondaryDashboard onNavigate={onNavigate} userData={userData} />;
   }
 
   if (accountType === AccountType.STUDENT && userData?.num_hub) {
@@ -118,16 +180,43 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, accountType, userData }
       <div className="px-4 py-4 sticky top-0 bg-surface/80 dark:bg-gray-950/80 backdrop-blur-md z-30">
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 overflow-hidden"><img src={BRAND.TOP_ICON} alt="ClassEdu" className="w-full h-full object-contain" /></div>
+            <div className="relative group">
+              <div className="w-10 h-10 overflow-hidden">
+                <img src={BRAND.TOP_ICON} alt={BRAND.NAME} className="w-full h-full object-contain" />
+              </div>
+              
+              {/* University Partnership Badge */}
+              {branding?.isUniversityMode && branding?.secondaryLogo && (
+                <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-white dark:bg-gray-900 rounded-full p-0.5 shadow-lg border border-gray-100 dark:border-gray-800 animate-scale-in">
+                  <img src={branding.secondaryLogo} alt="Uni" className="w-full h-full object-contain rounded-full" />
+                </div>
+              )}
+            </div>
+
             <div className="text-start">
-              <h1 className="text-sm font-black text-gray-800 dark:text-white leading-tight">{t('welcome')}، {userData?.display_name || 'مبارك'}</h1>
+              <h1 className="text-sm font-black text-gray-800 dark:text-white leading-tight">
+                {t('welcome')}، {userData?.display_name || 'مبارك'}
+              </h1>
               <div className="flex items-center gap-1">
-                 <p className="text-[9px] text-gray-400 font-bold">{userData?.username ? `@${userData.username}` : '@User'}</p>
-                 {isOwner ? <ShieldAlert className="w-3 h-3 text-secondary" /> : accountType === AccountType.ADMIN && <LayoutDashboard className="w-3 h-3 text-primary" />}
+                 {branding?.isUniversityMode ? (
+                   <div className="flex items-center gap-1.5 bg-primary/5 px-2 py-0.5 rounded-full">
+                      <GraduationCap className="w-3 h-3 text-primary" />
+                      <p className="text-[8px] text-primary font-black uppercase tracking-wider">{branding.universityName}</p>
+                   </div>
+                 ) : (
+                   <p className="text-[9px] text-gray-400 font-bold">{userData?.username ? `@${userData.username}` : '@User'}</p>
+                 )}
               </div>
             </div>
           </div>
           <div className="flex gap-2">
+            <button 
+              onClick={() => { localStorage.removeItem('classedu_user'); window.location.reload(); }}
+              className="p-2 bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-red-500 rounded-xl transition-all active:scale-90"
+              title="تسجيل الخروج"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
             {isManagementRole && !isOwner && (
               <button onClick={() => onNavigate('settings')} className="bg-primary/10 text-primary p-1.5 rounded-xl hover:bg-primary hover:text-white border border-primary/20 flex items-center gap-1"><LayoutDashboard className="w-5 h-5" /><span className="text-[10px] font-black">{lang === 'ar' ? 'الإدارة' : 'Admin'}</span></button>
             )}
@@ -138,6 +227,61 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, accountType, userData }
           </div>
         </div>
       </div>
+
+      {/* Live Stream Banner for Private School Students */}
+      {activeLive && (
+          <div className="px-4 mb-4">
+              <div 
+                onClick={() => onNavigate('private-school-live-view', activeLive)}
+                className="w-full bg-red-600 rounded-3xl p-4 flex items-center justify-between shadow-xl shadow-red-500/20 animate-pulse cursor-pointer border-b-4 border-red-800 active:scale-95 transition-all"
+              >
+                  <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full border-2 border-white/30 overflow-hidden bg-white/10">
+                          <img src={activeLive.teacher_photo} className="w-full h-full object-cover" />
+                      </div>
+                      <div className="text-right">
+                          <h4 className="text-white font-black text-xs leading-none mb-1">حصة مباشرة الآن!</h4>
+                          <p className="text-red-100 text-[9px] font-bold opacity-80">{activeLive.title}</p>
+                      </div>
+                  </div>
+                  <div className="flex items-center gap-2 bg-white text-red-600 px-4 py-2 rounded-2xl font-black text-[10px]">
+                      <Video className="w-3.5 h-3.5" />
+                      <span>انضمام</span>
+                  </div>
+              </div>
+          </div>
+      )}
+
+      {/* Timed Exams Banner */}
+      {activeExams.map(exam => {
+          const isStarted = Date.now() >= exam.start_time;
+          return (
+            <div key={exam.id} className="px-4 mb-4">
+                <div 
+                    onClick={() => isStarted && onNavigate('private-school-exam-view', exam)}
+                    className={`w-full ${isStarted ? 'bg-primary' : 'bg-gray-800'} rounded-3xl p-4 flex items-center justify-between shadow-xl border-b-4 ${isStarted ? 'border-primary-hover animate-pulse' : 'border-gray-900'} active:scale-95 transition-all cursor-pointer`}
+                >
+                    <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${isStarted ? 'bg-white/20' : 'bg-gray-700'}`}>
+                            <ClipboardList className={`w-6 h-6 ${isStarted ? 'text-white' : 'text-gray-400'}`} />
+                        </div>
+                        <div className="text-right">
+                            <h4 className="text-white font-black text-xs leading-none mb-1">{exam.title}</h4>
+                            <p className="text-[9px] font-bold text-gray-400">
+                                {isStarted ? 'الاختبار متاح الآن - اضغط للدخول' : `يبدأ في: ${new Date(exam.start_time).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`}
+                            </p>
+                        </div>
+                    </div>
+                    {!isStarted && <Clock className="w-4 h-4 text-gray-500" />}
+                    {isStarted && (
+                        <div className="bg-white text-primary px-4 py-2 rounded-2xl font-black text-[10px]">
+                            ابدأ الآن
+                        </div>
+                    )}
+                </div>
+            </div>
+          );
+      })}
 
       {/* Stories Section */}
       <div className="px-4 bg-white dark:bg-gray-900 border-b dark:border-gray-800 mb-6">
@@ -167,14 +311,59 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, accountType, userData }
             <div className="absolute inset-0"><img src={BRAND.BANNER_WHITE} alt="Offer" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000" /><div className={`absolute inset-0 mix-blend-multiply ${dir === 'rtl' ? 'bg-gradient-to-r' : 'bg-gradient-to-l'} from-[#0F7143]/95 via-[#0F7143]/70 to-transparent`}></div></div>
             <div className={`absolute inset-0 p-6 flex flex-col justify-center items-start z-10 ${dir === 'rtl' ? 'text-right' : 'text-left'}`}>
                <div className="bg-white/20 backdrop-blur-md border border-white/30 text-white text-[9px] font-black px-3 py-1 rounded-full mb-3 flex items-center gap-1 animate-pulse shadow-lg"><Sparkles className="w-3 h-3 text-yellow-300 fill-yellow-300" /><span>{lang === 'ar' ? 'جديد وحصري' : 'New & Exclusive'}</span></div>
-               <h2 className="text-2xl font-black text-white leading-tight mb-2 drop-shadow-md max-w-[70%] tracking-tight">{lang === 'ar' ? <>طور مهاراتك مع <br/><span className="text-yellow-300 inline-block mt-1">ClassEdu Pro</span></> : <>Level up with <br/><span className="text-yellow-300 inline-block mt-1">ClassEdu Pro</span></>}</h2>
+               <h2 className="text-2xl font-black text-white leading-tight mb-2 drop-shadow-md max-w-[70%] tracking-tight">
+                  {lang === 'ar' ? (
+                    <>طور مهاراتك مع <br/><span className="text-yellow-300 inline-block mt-1">{BRAND.NAME} Pro</span></>
+                  ) : (
+                    <>Level up with <br/><span className="text-yellow-300 inline-block mt-1">{BRAND.NAME} Pro</span></>
+                  )}
+               </h2>
                <div className="bg-white text-primary px-5 py-2.5 rounded-2xl font-black text-[10px] shadow-xl flex items-center gap-2 group-hover:bg-yellow-300 transition-all transform">{lang === 'ar' ? 'اشترك الآن' : 'Subscribe Now'}{dir === 'rtl' ? <ArrowLeft className="w-3 h-3" /> : <ArrowRight className="w-3 h-3" />}</div>
             </div>
-            <div className={`absolute bottom-5 ${dir === 'rtl' ? 'left-5' : 'right-5'}`}><div className="bg-white/10 backdrop-blur-xl p-3.5 rounded-2xl border border-white/20 shadow-2xl"><Zap className="w-6 h-6 text-yellow-300 fill-yellow-300" /></div></div>
+            {branding?.isUniversityMode && branding?.secondaryLogo ? (
+               <div className={`absolute bottom-5 ${dir === 'rtl' ? 'left-5' : 'right-5'}`}>
+                  <div className="bg-white/10 backdrop-blur-xl p-2.5 rounded-2xl border border-white/20 shadow-2xl">
+                     <img src={branding.secondaryLogo} className="w-8 h-8 object-contain" alt="Uni Partner" />
+                  </div>
+               </div>
+            ) : (
+               <div className={`absolute bottom-5 ${dir === 'rtl' ? 'left-5' : 'right-5'}`}>
+                  <div className="bg-white/10 backdrop-blur-xl p-3.5 rounded-2xl border border-white/20 shadow-2xl">
+                     <Zap className="w-6 h-6 text-yellow-300 fill-yellow-300" />
+                  </div>
+               </div>
+            )}
          </div>
       </div>
 
       <QuickMenu onNavigate={onNavigate} />
+
+      {/* Private School Exclusive Services */}
+      {userData?.account_type === 'private_school' && (
+          <div className="px-4 mb-10">
+              <h3 className="font-black text-gray-400 text-[10px] uppercase tracking-[0.2em] mb-4 px-2">خدمات المدرسة الخاصة</h3>
+              <div className="grid grid-cols-2 gap-3">
+                  <button 
+                    onClick={() => onNavigate('private-school-summaries')}
+                    className="bg-white dark:bg-gray-900 p-5 rounded-[2rem] border border-gray-100 dark:border-gray-800 shadow-sm flex flex-col items-center gap-3 active:scale-95 transition-all"
+                  >
+                      <div className="w-12 h-12 bg-blue-50 dark:bg-blue-900/20 rounded-2xl flex items-center justify-center text-blue-500">
+                          <FileText className="w-6 h-6" />
+                      </div>
+                      <span className="text-[10px] font-black text-gray-700 dark:text-gray-200">الملخصات</span>
+                  </button>
+                  <button 
+                    onClick={() => onNavigate('teacher-rating')}
+                    className="bg-white dark:bg-gray-900 p-5 rounded-[2rem] border border-gray-100 dark:border-gray-800 shadow-sm flex flex-col items-center gap-3 active:scale-95 transition-all"
+                  >
+                      <div className="w-12 h-12 bg-yellow-50 dark:bg-yellow-900/20 rounded-2xl flex items-center justify-center text-yellow-500">
+                          <Star className="w-6 h-6" />
+                      </div>
+                      <span className="text-[10px] font-black text-gray-700 dark:text-gray-200">تقييم المعلم</span>
+                  </button>
+              </div>
+          </div>
+      )}
 
       <div className="space-y-10 pb-10">
         <section>

@@ -4,14 +4,15 @@ import {
   DollarSign, Terminal, ArrowRight,
   Cpu, HardDrive, Lock, ShieldCheck, Activity,
   Save, RefreshCw, AlertCircle, TrendingUp, CreditCard,
-  ToggleLeft, ToggleRight, Radio, Search, MessageSquare, Power
+  ToggleLeft, ToggleRight, Radio, Search, MessageSquare, Power, LogOut
 } from 'lucide-react';
 
 interface OwnerDashboardProps {
   onBack: () => void;
+  onNavigate?: (page: string) => void;
 }
 
-const OwnerDashboard: React.FC<OwnerDashboardProps> = ({ onBack }) => {
+const OwnerDashboard: React.FC<OwnerDashboardProps> = ({ onBack, onNavigate }) => {
   const [activeTab, setActiveTab] = useState<'system' | 'security' | 'financial' | 'database'>('system');
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [logs, setLogs] = useState<string[]>([
@@ -75,6 +76,17 @@ const OwnerDashboard: React.FC<OwnerDashboardProps> = ({ onBack }) => {
       <div className="bg-white/5 border border-white/10 rounded-[2rem] p-5 space-y-4">
          <h3 className="font-black text-sm text-white text-right mb-2">التحكم بالنظام Global Controls</h3>
          
+         <button 
+           onClick={() => onNavigate && onNavigate('system-settings')}
+           className="w-full bg-primary/10 hover:bg-primary/20 border border-primary/20 p-4 rounded-2xl flex items-center justify-between transition-all group"
+         >
+             <Settings className="w-5 h-5 text-primary group-hover:rotate-90 transition-transform" />
+             <div className="text-right">
+                <span className="block font-bold text-xs text-primary">إعدادات الهوية والنظام</span>
+                <span className="text-[9px] text-primary/60">تغيير اسم التطبيق، الشعار، ووضع الصيانة</span>
+             </div>
+         </button>
+
          <div className="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors">
              <button onClick={() => setMaintenanceMode(!maintenanceMode)} className={`${maintenanceMode ? 'text-red-500' : 'text-gray-500'} transition-colors`}>
                 {maintenanceMode ? <ToggleRight className="w-8 h-8" /> : <ToggleLeft className="w-8 h-8" />}
@@ -312,9 +324,18 @@ const OwnerDashboard: React.FC<OwnerDashboardProps> = ({ onBack }) => {
       {/* Header */}
       <div className="p-6 bg-black/40 border-b border-white/10 sticky top-0 z-20 backdrop-blur-md">
         <div className="flex justify-between items-center mb-6">
-          <button onClick={onBack} className="p-2 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
-            <ArrowRight className="w-5 h-5" />
-          </button>
+          <div className="flex gap-2">
+            <button onClick={onBack} className="p-2 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
+              <ArrowRight className="w-5 h-5" />
+            </button>
+            <button 
+              onClick={() => { localStorage.removeItem('classedu_user'); window.location.reload(); }}
+              className="p-2 bg-red-500/10 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all active:scale-95 border border-red-500/20"
+              title="تسجيل الخروج"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
+          </div>
           <div className="text-right">
             <h1 className="text-xl font-black text-primary flex items-center justify-end gap-2">
               لوحة المالك (Owner)

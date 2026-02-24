@@ -7,15 +7,24 @@ import { db, auth } from '../firebase';
 
 interface NotificationsPageProps {
   onBack: () => void;
+  userData?: any;
 }
 
-const NotificationsPage: React.FC<NotificationsPageProps> = ({ onBack }) => {
+const NotificationsPage: React.FC<NotificationsPageProps> = ({ onBack, userData }) => {
   const { t, dir } = useTheme();
+  const getCurrentUid = () => {
+    if (userData?.user_id) return userData.user_id;
+    if (userData?.uid) return userData.uid;
+    const localUser = localStorage.getItem('classedu_user');
+    return localUser ? JSON.parse(localUser).uid : null;
+  };
+  const currentUid = getCurrentUid();
+
   const [notifications, setNotifications] = useState<any[]>([]);
 
   useEffect(() => {
-    if (!auth.currentUser) return;
-    const uid = auth.currentUser.uid;
+    if (!currentUid) return;
+    const uid = currentUid;
     // Path: notifications/queue/{uid}
     const notifRef = ref(db, `notifications/queue/${uid}`);
 
@@ -39,8 +48,8 @@ const NotificationsPage: React.FC<NotificationsPageProps> = ({ onBack }) => {
   }, []);
 
   const markAllAsRead = async () => {
-    if (!auth.currentUser || notifications.length === 0) return;
-    const uid = auth.currentUser.uid;
+    if (!currentUid || notifications.length === 0) return;
+    const uid = currentUid;
     const updates: any = {};
     
     // Move all from queue to history
@@ -63,8 +72,8 @@ const NotificationsPage: React.FC<NotificationsPageProps> = ({ onBack }) => {
   };
 
   const markOneAsRead = async (notification: any) => {
-    if (!auth.currentUser) return;
-    const uid = auth.currentUser.uid;
+    if (!currentUid) return;
+    const uid = currentUid;
     const updates: any = {};
     
     updates[`notifications/queue/${uid}/${notification.id}`] = null;

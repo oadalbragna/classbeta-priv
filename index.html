@@ -15,7 +15,7 @@
           extend: {
             fontFamily: { sans: ['Cairo', 'sans-serif'] },
             colors: {
-              primary: { DEFAULT: '#0F7143', hover: '#0a5231', light: '#e7f1ec' },
+              primary: { DEFAULT: 'var(--primary-color, #0F7143)', hover: '#0a5231', light: '#e7f1ec' },
               secondary: { DEFAULT: '#39B54A', hover: '#2e943c', light: '#ebf7ec' },
               surface: '#F4F6F7',
             },
@@ -62,7 +62,7 @@
 
       /* Global Heading & Title Colors */
       h1, h2, h3, h4, h5, h6 {
-        color: #0F7143 !important;
+        color: var(--primary-color, #0F7143) !important;
       }
       .dark h1, .dark h2, .dark h3, .dark h4, .dark h5, .dark h6 {
         color: #e7f1ec !important;
@@ -70,7 +70,7 @@
       input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), 
       textarea, 
       select {
-        border: 1.5px solid #0F7143 !important;
+        border: 1.5px solid var(--primary-color, #0F7143) !important;
         color: #111827 !important;
         background-color: #ffffff !important;
       }
@@ -81,7 +81,7 @@
       input:-webkit-autofill {
         -webkit-box-shadow: 0 0 0 30px white inset !important;
         -webkit-text-fill-color: #111827 !important;
-        border: 1.5px solid #0F7143 !important;
+        border: 1.5px solid var(--primary-color, #0F7143) !important;
       }
       @keyframes marquee {
         0% { transform: translateX(100%); }

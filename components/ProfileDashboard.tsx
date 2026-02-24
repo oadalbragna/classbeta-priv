@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Users, AtSign, Bug, UserCircle, Lock, Trash2, 
   Type, Award, GraduationCap,
-  Edit3, Mail, Phone, Sparkles,
+  Edit3, Mail, Phone, Sparkles, Star, ShieldCheck,
   Palette, Smartphone, Languages, FlaskConical, EyeOff,
   ArrowRight, LayoutDashboard, ShieldAlert, Building2, User, Globe, School,
   LayoutGrid, Settings2, Calculator, Home, Shield, CheckCircle2
@@ -15,6 +15,7 @@ import {
 } from './SettingsViews';
 import CertificatePage from './CertificatePage';
 import GradesPage from './GradesPage';
+import PrivateSchoolIDCard from './PrivateSchoolIDCard';
 import { auth, db, ref, onValue } from '../firebase'; // Import db and ref
 import { useTheme } from '../contexts/ThemeContext';
 
@@ -100,6 +101,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ onNavigate, userDat
     avatar: userData?.user_photo || "https://api.dicebear.com/7.x/avataaars/svg?seed=Mubarak&backgroundColor=b6e3f4",
     email: userData?.user_email || "example@email.com",
     phone: userData?.phone_number || "غير مسجل",
+    points: userData?.points_balance || 0,
     subscription: {
         type: userData?.invite === 'true' ? 'invited' : 'regular',
         inviter: userData?.invite_key || null,
@@ -134,6 +136,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ onNavigate, userDat
       // Updated: Pass userData to data-dependent pages
       case 'certificates': return <CertificatePage onBack={() => setActiveView(null)} userData={userData} />;
       case 'grades': return <GradesPage onBack={() => setActiveView(null)} userData={userData} />;
+      case 'id-card': return <PrivateSchoolIDCard onBack={() => setActiveView(null)} userData={userData} />;
       default: return null;
     }
   };
@@ -180,6 +183,12 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ onNavigate, userDat
             
             <div className="flex items-center gap-2 mb-4">
                 <span className="bg-primary/10 text-primary text-[10px] px-3 py-1 rounded-full font-black uppercase tracking-widest">{userProfile.role}</span>
+                {userData?.account_type === 'private_school' && (
+                    <div className="bg-purple-50 text-purple-600 text-[10px] px-3 py-1 rounded-full font-black flex items-center gap-1 border border-purple-100 shadow-sm">
+                        <Star className="w-3 h-3 fill-current" />
+                        {userProfile.points} جوهرة
+                    </div>
+                )}
                 {userProfile.subscription.type === 'invited' && (
                     <div className="bg-orange-50 text-orange-600 text-[10px] px-3 py-1 rounded-full font-black flex items-center gap-1 border border-orange-100 shadow-sm">
                         <Sparkles className="w-3 h-3" />
@@ -278,8 +287,23 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ onNavigate, userDat
         {/* Added Educational Section */}
         <div>
             <h3 className={`text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 px-2 ${dir === 'rtl' ? 'text-right' : 'text-left'}`}>سجلي الأكاديمي</h3>
+            {userData?.account_type === 'private_school' && (
+                <SettingItem title="بطاقة الهوية الرقمية" desc="عرض بطاقة هويتك المدرسية" icon={<ShieldCheck className="w-5 h-5" />} onClick={() => setActiveView('id-card')} dir={dir} />
+            )}
             <SettingItem title="الشهادات" desc="عرض وتنزيل شهاداتك" icon={<Award className="w-5 h-5" />} onClick={() => setActiveView('certificates')} dir={dir} />
-            <SettingItem title="الدرجات" desc="سجل الدرجات والمعدل التراكمي" icon={<Calculator className="w-5 h-5" />} onClick={() => setActiveView('grades')} dir={dir} />
+            <SettingItem 
+                title="الدرجات" 
+                desc="سجل الدرجات والمعدل التراكمي" 
+                icon={<Calculator className="w-5 h-5" />} 
+                onClick={() => {
+                    if (userData?.account_type === 'private_school') {
+                        onNavigate && onNavigate('private-school-results');
+                    } else {
+                        setActiveView('grades');
+                    }
+                }} 
+                dir={dir} 
+            />
         </div>
 
         <div>

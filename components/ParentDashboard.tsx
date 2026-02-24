@@ -29,6 +29,8 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
   const [recentNews, setRecentNews] = useState<any[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [attendanceSummary, setAttendanceSummary] = useState({ present: 0, absent: 0, late: 0 });
+  const [psFinance, setPsFinance] = useState<any>(null);
+  const [psAnnouncements, setPsAnnouncements] = useState<any[]>([]);
   
   // Link Student Modal
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -149,10 +151,39 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
             }
         });
 
+        // E. Fetch Private School Data if applicable
+        let unsubPSFinance: any = null;
+        let unsubPSAnnounce: any = null;
+
+        if (activeChild.account_type === 'private_school' && activeChild.private_school_data?.school_id) {
+            const schId = activeChild.private_school_data.school_id;
+            
+            // Fetch Financials
+            const financeRef = ref(db, `priv_sch/data/${schId}/students/${activeChild.uid}/financials`);
+            unsubPSFinance = onValue(financeRef, (snap) => {
+                setPsFinance(snap.exists() ? snap.val() : null);
+            });
+
+            // Fetch Announcements
+            const announceRef = ref(db, `priv_sch/data/${schId}/announcements`);
+            unsubPSAnnounce = onValue(announceRef, (snap) => {
+                if (snap.exists()) {
+                    const list = Object.values(snap.val()).filter((a: any) => 
+                        a.target_audience === 'all' || a.target_audience === 'parents'
+                    );
+                    setPsAnnouncements(list);
+                } else {
+                    setPsAnnouncements([]);
+                }
+            });
+        }
+
         return () => {
             unsubBehavior();
             unsubAssign();
             unsubNews();
+            if (unsubPSFinance) unsubPSFinance();
+            if (unsubPSAnnounce) unsubPSAnnounce();
         };
     } else {
         // Just unsub behavior if no grade
@@ -314,7 +345,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
                       <div className="text-right">
                           <h2 className="text-xl font-black mb-1">{activeChild.display_name}</h2>
                           <p className="text-xs text-blue-100 font-medium mb-4">
-                             {activeChild.account_type === 'school' ? 'طالب مدرسي' : 'طالب جامعي'}
+                             {activeChild.account_type === 'private_school' ? 'مدرسة خاصة' : activeChild.account_type === 'school' ? 'طالب مدرسي' : 'طالب جامعي'}
                           </p>
                           <div className="flex gap-2">
                               <span className="bg-white/20 backdrop-blur-md px-3 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1">
@@ -332,6 +363,83 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
                       </div>
                   </div>
               </div>
+
+              {/* Weekly Digest (Automated Report) */}
+              {activeChild.account_type === 'private_school' && (
+                  <div className="bg-white dark:bg-gray-900 rounded-[2.5rem] p-6 shadow-2xl border-t-4 border-primary relative overflow-hidden group">
+                      <div className="absolute top-0 left-0 w-full h-full bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                      <div className="flex justify-between items-center mb-6 relative z-10">
+                          <div className="bg-primary/10 text-primary px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest">
+                              حصاد الأسبوع (الأسبوع 12)
+                          </div>
+                          <TrendingUp className="w-5 h-5 text-primary" />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 mb-6 relative z-10">
+                          <div className="text-center p-3 bg-gray-50 dark:bg-gray-800 rounded-2xl">
+                              <span className="block text-[8px] font-black text-gray-400 mb-1 uppercase tracking-tighter">نسبة الحضور</span>
+                              <span className="text-sm font-black text-blue-600">98%</span>
+                          </div>
+                          <div className="text-center p-3 bg-gray-50 dark:bg-gray-800 rounded-2xl">
+                              <span className="block text-[8px] font-black text-gray-400 mb-1 uppercase tracking-tighter">معدل الدرجات</span>
+                              <span className="text-sm font-black text-emerald-600">85%</span>
+                          </div>
+                          <div className="text-center p-3 bg-gray-50 dark:bg-gray-800 rounded-2xl">
+                              <span className="block text-[8px] font-black text-gray-400 mb-1 uppercase tracking-tighter">التقييم</span>
+                              <span className="text-sm font-black text-orange-500">ممتاز</span>
+                          </div>
+                      </div>
+
+                      <div className="bg-primary/5 p-4 rounded-2xl relative z-10 border border-primary/10">
+                          <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed font-bold italic">
+                              "إلتزام رائع بالحصص المباشرة هذا الأسبوع، تقدم ملحوظ في مادة الفيزياء، نوصي بمراجعة درس القوى والحركة."
+                          </p>
+                          <span className="block text-[8px] text-gray-400 mt-2 font-black">— تقرير المشرف الأكاديمي</span>
+                      </div>
+                  </div>
+              )}
+
+              {/* Private School Financial Card */}
+              {activeChild.account_type === 'private_school' && psFinance && (
+                  <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-[2rem] p-5 border border-emerald-100 dark:border-emerald-800 shadow-sm animate-fade-in">
+                      <div className="flex justify-between items-center mb-4">
+                          <h3 className="font-bold text-emerald-800 dark:text-emerald-400 text-sm flex items-center gap-2">
+                              <CreditCard className="w-4 h-4" />
+                              الحالة المالية للمدرسة
+                          </h3>
+                          {psFinance.remaining === 0 && <CheckCircle2 className="w-5 h-5 text-emerald-500" />}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 text-center">
+                          <div className="bg-white dark:bg-gray-800 p-3 rounded-xl shadow-sm">
+                              <span className="block text-[9px] font-black text-gray-400 mb-1">المدفوع</span>
+                              <span className="text-sm font-black text-emerald-600">{psFinance.paid?.toLocaleString()} SDG</span>
+                          </div>
+                          <div className="bg-white dark:bg-gray-800 p-3 rounded-xl shadow-sm">
+                              <span className="block text-[9px] font-black text-gray-400 mb-1">المتبقي</span>
+                              <span className="text-sm font-black text-red-500">{psFinance.remaining?.toLocaleString()} SDG</span>
+                          </div>
+                      </div>
+                  </div>
+              )}
+
+              {/* School Announcements */}
+              {psAnnouncements.length > 0 && (
+                  <div className="space-y-3">
+                      <h3 className="font-black text-gray-800 dark:text-white text-xs px-2 flex items-center gap-2">
+                          <Megaphone className="w-4 h-4 text-primary" />
+                          إعلانات المدرسة
+                      </h3>
+                      <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
+                          {psAnnouncements.map(ann => (
+                              <div key={ann.id} className="min-w-[200px] bg-white dark:bg-gray-900 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800">
+                                  <h4 className="font-black text-gray-800 dark:text-white text-[11px] mb-1">{ann.title}</h4>
+                                  <p className="text-[10px] text-gray-500 line-clamp-2 leading-relaxed">{ann.content}</p>
+                                  <span className="text-[8px] text-gray-400 mt-2 block">{new Date(ann.date_posted).toLocaleDateString()}</span>
+                              </div>
+                          ))}
+                      </div>
+                  </div>
+              )}
 
               {/* 2. Behavior Card */}
               <div className="bg-white dark:bg-gray-900 rounded-[2rem] p-5 shadow-sm border border-gray-100 dark:border-gray-800">

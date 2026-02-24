@@ -21,12 +21,20 @@ const GradesPage: React.FC<GradesPageProps> = ({ onBack, userData }) => {
   };
 
   useEffect(() => {
-    if (!auth.currentUser) {
+    const getCurrentUid = () => {
+        if (userData?.user_id) return userData.user_id;
+        if (userData?.uid) return userData.uid;
+        const localUser = localStorage.getItem('classedu_user');
+        return localUser ? JSON.parse(localUser).uid : null;
+    };
+    const currentUid = getCurrentUid();
+
+    if (!currentUid) {
         setLoading(false);
         return;
     }
     
-    const uid = auth.currentUser.uid;
+    const uid = currentUid;
     // New Path: users/progress/{uid}
     const progressRef = ref(db, `users/progress/${uid}`);
     

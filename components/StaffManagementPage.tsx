@@ -7,7 +7,7 @@ import {
 import { ref, onValue, set, remove, update, push, get, serverTimestamp } from 'firebase/database';
 import { db } from '../firebase';
 import { useTheme } from '../contexts/ThemeContext';
-import { StaffCategory, StaffRole, StaffMember, StaffContext } from '../types';
+import { StaffCategory, StaffRole, StaffMember, StaffContext, UniversityAdminRole } from '../types';
 import PendingTeachersPage from './PendingTeachersPage'; // Import New Page
 
 interface StaffManagementPageProps {
@@ -25,6 +25,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [availableClasses, setAvailableClasses] = useState<any[]>([]); // School Classes
   const [universities, setUniversities] = useState<any[]>([]); // Universities List
+  const [privateSchools, setPrivateSchools] = useState<any[]>([]); // Private Schools List
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +48,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
     faculty: string;
     department: string;
     jobTitle: string;
+    adminRole: UniversityAdminRole | '';
     permissionLevel: StaffRole;
     status: 'active' | 'inactive';
     selectedClasses: string[]; // Store num_hubs (School or Uni IDs)
@@ -62,6 +64,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
     faculty: '',
     department: '',
     jobTitle: '',
+    adminRole: '',
     permissionLevel: 'viewer',
     status: 'active',
     selectedClasses: []
@@ -76,6 +79,13 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
     semId: ''
   });
 
+  // Private School Selection State
+  const [psSelection, setPsSelection] = useState({
+    schoolId: '',
+    stageId: '',
+    gradeId: ''
+  });
+
   // Dynamic Categories based on Context
   const getCategories = () => {
     if (context === 'school') {
@@ -83,6 +93,12 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
         { id: 'teachers', label: 'المعلمين', icon: <Briefcase className="w-4 h-4" /> },
         { id: 'admins', label: 'الإدارة المدرسية', icon: <Shield className="w-4 h-4" /> },
         { id: 'counselors', label: 'المشرفين', icon: <UserCog className="w-4 h-4" /> },
+      ];
+    } else if (context === 'private_school') {
+      return [
+        { id: 'teachers', label: 'المعلمين', icon: <Briefcase className="w-4 h-4" /> },
+        { id: 'admins', label: 'إدارة المدرسة', icon: <Shield className="w-4 h-4" /> },
+        { id: 'counselors', label: 'المشرفين التربويين', icon: <UserCog className="w-4 h-4" /> },
       ];
     } else {
       return [
@@ -95,7 +111,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
 
   // Reset tab when context changes
   useEffect(() => {
-    if (context === 'school') setActiveTab('teachers');
+    if (context === 'school' || context === 'private_school') setActiveTab('teachers');
     else setActiveTab('professors');
     setFormData(prev => ({ ...prev, selectedClasses: [] }));
   }, [context]);
@@ -122,6 +138,17 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
       if (snapshot.exists()) {
         const list = Object.values(snapshot.val());
         setUniversities(list);
+      }
+    });
+  }, []);
+
+  // Fetch Private Schools (Private School)
+  useEffect(() => {
+    const psRef = ref(db, 'priv_sch/list');
+    onValue(psRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const list = Object.values(snapshot.val());
+        setPrivateSchools(list);
       }
     });
   }, []);
@@ -183,18 +210,44 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
           updates[`users/profiles/${uid}/password`] = formData.password;
       }
 
-      // التعديل رقم (10 & 13): تحديث الأجزاء المحددة فقط داخل تفرع tetcher
-      if (isTetcherType) {
+      // تحديث الأجزاء المحددة داخل تفرع tetcher لجميع كوادر الجامعة أو المعلمين
+      if (isTetcherType || context === 'university' || context === 'private_school') {
           updates[`users/profiles/${uid}/tetcher/tetcher_role`] = formData.permissionLevel;
           updates[`users/profiles/${uid}/tetcher/tetcher_selects`] = formData.selectedClasses;
           updates[`users/profiles/${uid}/tetcher/teacher_status`] = 'active';
 
-          // التعديل رقم (13): حفظ بيانات المسار الأكاديمي (جامعة، كلية، قسم) لضمان انتماء الدكتور
+          // حفظ بيانات المسار الأكاديمي الأساسي لضمان انتماء الدكتور/الموظف
           if (context === 'university' && uniSelection.uniId) {
               updates[`users/profiles/${uid}/tetcher/university_data`] = {
                   university_id: uniSelection.uniId,
                   college_id: uniSelection.colId,
                   department_id: uniSelection.deptId
+              };
+          }
+
+          if (context === 'private_school' && psSelection.schoolId) {
+              updates[`users/profiles/${uid}/private_school_data`] = {
+                  school_id: psSelection.schoolId,
+                  stage_id: psSelection.stageId,
+                  grade_id: psSelection.gradeId
+              };
+          }
+      }
+
+      if (context === 'university' && activeTab === 'admins') {
+          updates[`users/profiles/${uid}/admin_role`] = formData.adminRole;
+          if (uniSelection.uniId) {
+              updates[`users/profiles/${uid}/university_data`] = {
+                  university_id: uniSelection.uniId,
+                  college_id: uniSelection.colId,
+                  department_id: uniSelection.deptId,
+                  semester_id: uniSelection.semId || "1"
+              };
+              // Add to university specific admin list for easier indexing
+              updates[`univ/admins/${uniSelection.uniId}/${uid}`] = {
+                  role: formData.adminRole,
+                  college_id: uniSelection.colId,
+                  name: formData.fullName
               };
           }
       }
@@ -214,7 +267,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
         phone: formData.phone,
         status: formData.status,
         updatedAt: Date.now(),
-        ...(context === 'school' ? { subject: formData.subject, jobTitle: activeTab === 'admins' ? formData.jobTitle : 'Teacher' } : { specialization: formData.specialization, faculty: formData.faculty, department: formData.department, jobTitle: activeTab === 'admins' ? formData.jobTitle : 'Professor' })
+        ...((context === 'school' || context === 'private_school') ? { subject: formData.subject, jobTitle: activeTab === 'admins' ? formData.jobTitle : 'Teacher' } : { specialization: formData.specialization, faculty: formData.faculty, department: formData.department, jobTitle: activeTab === 'admins' ? formData.jobTitle : 'Professor' })
       };
       
       updates[`education/${context}/staff/${activeTab}/${uid}`] = staffBaseData;
@@ -256,7 +309,8 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
     get(ref(db, `users/profiles/${staff.uid}`)).then((snap) => {
         const profile = snap.val() || {};
         const tetcherData = profile.tetcher || {};
-        const uData = tetcherData.university_data || {};
+        const uData = tetcherData.university_data || profile.university_data || {};
+        const psData = profile.private_school_data || {};
         
         setFormData({
             uid: staff.uid,
@@ -282,6 +336,14 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
                 deptId: uData.department_id || '',
                 batchId: '',
                 semId: ''
+            });
+        }
+
+        if (context === 'private_school') {
+            setPsSelection({
+                schoolId: psData.school_id || '',
+                stageId: psData.stage_id || '',
+                gradeId: psData.grade_id || ''
             });
         }
         
@@ -316,6 +378,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
       faculty: '', department: '', jobTitle: '', permissionLevel: 'viewer', status: 'active', selectedClasses: []
     });
     setUniSelection({ uniId: '', colId: '', deptId: '', batchId: '', semId: '' });
+    setPsSelection({ schoolId: '', stageId: '', gradeId: '' });
     setIsEditing(false);
   };
 
@@ -380,7 +443,9 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
         </button>
         <div className="text-right">
            <h1 className="text-lg font-black text-gray-800 dark:text-white">إدارة الكادر</h1>
-           <p className="text-[10px] text-primary font-black uppercase tracking-widest">{context === 'school' ? 'School Staff' : 'University Staff'}</p>
+           <p className="text-[10px] text-primary font-black uppercase tracking-widest">
+               {context === 'school' ? 'School Staff' : context === 'private_school' ? 'Private School Staff' : 'University Staff'}
+           </p>
         </div>
         
         <button 
@@ -395,20 +460,27 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
 
       {/* Context Switcher */}
       <div className="p-4 pb-0">
-         <div className="bg-gray-200 dark:bg-gray-800 p-1 rounded-2xl flex">
+         <div className="bg-gray-200 dark:bg-gray-800 p-1 rounded-2xl flex gap-1">
             <button 
                onClick={() => setContext('school')}
-               className={`flex-1 py-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all ${context === 'school' ? 'bg-white dark:bg-gray-700 shadow-md text-primary' : 'text-gray-500'}`}
+               className={`flex-1 py-3 rounded-xl text-[10px] font-black flex flex-col items-center justify-center gap-1 transition-all ${context === 'school' ? 'bg-white dark:bg-gray-700 shadow-md text-primary' : 'text-gray-500'}`}
             >
                <School className="w-4 h-4" />
-               إدارة المدرسة
+               مدرسي عام
             </button>
             <button 
                onClick={() => setContext('university')}
-               className={`flex-1 py-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all ${context === 'university' ? 'bg-white dark:bg-gray-700 shadow-md text-primary' : 'text-gray-500'}`}
+               className={`flex-1 py-3 rounded-xl text-[10px] font-black flex flex-col items-center justify-center gap-1 transition-all ${context === 'university' ? 'bg-white dark:bg-gray-700 shadow-md text-primary' : 'text-gray-500'}`}
             >
                <Building2 className="w-4 h-4" />
-               إدارة الجامعة
+               جامعي
+            </button>
+            <button 
+               onClick={() => setContext('private_school')}
+               className={`flex-1 py-3 rounded-xl text-[10px] font-black flex flex-col items-center justify-center gap-1 transition-all ${context === 'private_school' ? 'bg-white dark:bg-gray-700 shadow-md text-primary' : 'text-gray-500'}`}
+            >
+               <Layers className="w-4 h-4" />
+               مدرسة خاصة
             </button>
          </div>
       </div>
@@ -492,7 +564,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
                      </div>
 
                      <div className="w-10 h-10 bg-gray-50 dark:bg-gray-700 rounded-full flex items-center justify-center border border-gray-100 dark:border-gray-600 text-gray-400 dark:text-gray-300">
-                        {context === 'school' ? <Briefcase className="w-5 h-5" /> : <GraduationCap className="w-5 h-5" />}
+                        {context === 'private_school' ? <Layers className="w-5 h-5" /> : context === 'school' ? <Briefcase className="w-5 h-5" /> : <GraduationCap className="w-5 h-5" />}
                      </div>
                   </div>
                ))}
@@ -550,7 +622,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
                   </div>
 
                   {/* Context Specific Fields */}
-                  {context === 'school' && (
+                  {(context === 'school' || context === 'private_school') && (
                      <>
                         {activeTab === 'teachers' && (
                            <div>
@@ -575,10 +647,63 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
                               <input type="text" value={formData.specialization} onChange={e => setFormData({...formData, specialization: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm font-bold outline-none focus:ring-1 focus:ring-primary dark:text-white" placeholder="هندسة برمجيات" />
                            </div>
                            <div>
-                              <label className="block text-right text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">المسمى الوظيفي</label>
-                              <input type="text" value={formData.jobTitle} onChange={e => setFormData({...formData, jobTitle: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm font-bold outline-none focus:ring-1 focus:ring-primary dark:text-white" placeholder="عميد، مسجل..." />
+                              <label className="block text-right text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">نوع الإشراف / المسمى</label>
+                              {activeTab === 'admins' ? (
+                                 <select 
+                                    value={formData.adminRole} 
+                                    onChange={e => setFormData({...formData, adminRole: e.target.value as UniversityAdminRole})}
+                                    className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm font-bold outline-none focus:ring-1 focus:ring-primary dark:text-white"
+                                 >
+                                    <option value="">اختر الدور الإداري</option>
+                                    <option value={UniversityAdminRole.DEAN}>عميد</option>
+                                    <option value={UniversityAdminRole.REGISTRAR}>مسجل</option>
+                                    <option value={UniversityAdminRole.VICE_DEAN}>نائب عميد</option>
+                                    <option value={UniversityAdminRole.DEPARTMENT_HEAD}>رئيس قسم</option>
+                                    <option value={UniversityAdminRole.ACADEMIC_AFFAIRS}>شؤون علمية</option>
+                                    <option value={UniversityAdminRole.FINANCIAL_OFFICER}>مسؤول مالي</option>
+                                 </select>
+                              ) : (
+                                 <input type="text" value={formData.jobTitle} onChange={e => setFormData({...formData, jobTitle: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm font-bold outline-none focus:ring-1 focus:ring-primary dark:text-white" placeholder="عميد، مسجل..." />
+                              )}
                            </div>
                         </div>
+
+                        {/* Hierarchy Selection for Admins */}
+                        {activeTab === 'admins' && (
+                           <div className="space-y-3 p-4 bg-gray-100 dark:bg-gray-800/50 rounded-2xl border border-gray-200 dark:border-gray-700">
+                              <label className="block text-right text-xs font-black text-gray-500 mb-2">التبعية الإدارية (هرمية)</label>
+                              <select 
+                                 value={uniSelection.uniId}
+                                 onChange={e => setUniSelection({...uniSelection, uniId: e.target.value, colId: '', deptId: ''})}
+                                 className="w-full p-3 bg-white dark:bg-gray-900 rounded-xl text-right text-xs font-bold outline-none border border-gray-200"
+                              >
+                                 <option value="">اختر الجامعة</option>
+                                 {universities.map(u => <option key={u.university_id} value={u.university_id}>{u.university_name}</option>)}
+                              </select>
+                              <select 
+                                 value={uniSelection.colId}
+                                 onChange={e => setUniSelection({...uniSelection, colId: e.target.value, deptId: ''})}
+                                 className="w-full p-3 bg-white dark:bg-gray-900 rounded-xl text-right text-xs font-bold outline-none border border-gray-200"
+                                 disabled={!uniSelection.uniId}
+                              >
+                                 <option value="">اختر الكلية</option>
+                                 {selectedUniData?.colleges && Object.values(selectedUniData.colleges).map((c: any) => (
+                                    <option key={c.college_id} value={c.college_id}>{c.name_college}</option>
+                                 ))}
+                              </select>
+                              <select 
+                                 value={uniSelection.deptId}
+                                 onChange={e => setUniSelection({...uniSelection, deptId: e.target.value})}
+                                 className="w-full p-3 bg-white dark:bg-gray-900 rounded-xl text-right text-xs font-bold outline-none border border-gray-200"
+                                 disabled={!uniSelection.colId}
+                              >
+                                 <option value="">اختر القسم (اختياري)</option>
+                                 {selectedColData?.department && Object.values(selectedColData.department).map((d: any) => (
+                                    <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
+                                 ))}
+                              </select>
+                           </div>
+                        )}
                      </>
                   )}
 
@@ -606,7 +731,7 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
                   </div>
 
                   {/* Hub Selection */}
-                  {((activeTab === 'teachers' && context === 'school') || (['professors', 'assistants'].includes(activeTab) && context === 'university')) && (
+                  {((activeTab === 'teachers' && (context === 'school' || context === 'private_school')) || (context === 'university')) && (
                       <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-xl border border-gray-100 dark:border-gray-700">
                           
                           {context === 'school' ? (
@@ -626,6 +751,51 @@ const StaffManagementPage: React.FC<StaffManagementPageProps> = ({ onBack }) => 
                                               </button>
                                           );
                                       })}
+                                  </div>
+                              </>
+                          ) : context === 'private_school' ? (
+                              <>
+                                  <label className="block text-right text-xs font-black text-gray-500 dark:text-gray-300 mb-2 flex items-center gap-2">
+                                      <Layers className="w-4 h-4 text-primary" />
+                                      تحديد تبعية المدرسة الخاصة
+                                  </label>
+                                  
+                                  <div className="space-y-3">
+                                      <select 
+                                          value={psSelection.schoolId}
+                                          onChange={e => setPsSelection({...psSelection, schoolId: e.target.value, stageId: '', gradeId: ''})}
+                                          className="w-full p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold dark:text-white"
+                                      >
+                                          <option value="">اختر المدرسة</option>
+                                          {privateSchools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                      </select>
+
+                                      <select 
+                                          value={psSelection.stageId}
+                                          onChange={e => setPsSelection({...psSelection, stageId: e.target.value, gradeId: ''})}
+                                          className="w-full p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold dark:text-white"
+                                          disabled={!psSelection.schoolId}
+                                      >
+                                          <option value="">اختر المرحلة</option>
+                                          {(() => {
+                                              const school = privateSchools.find(s => s.id === psSelection.schoolId);
+                                              return school?.stages ? Object.values(school.stages).map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>) : null;
+                                          })()}
+                                      </select>
+
+                                      <select 
+                                          value={psSelection.gradeId}
+                                          onChange={e => setPsSelection({...psSelection, gradeId: e.target.value})}
+                                          className="w-full p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold dark:text-white"
+                                          disabled={!psSelection.stageId}
+                                      >
+                                          <option value="">اختر الصف</option>
+                                          {(() => {
+                                              const school = privateSchools.find(s => s.id === psSelection.schoolId);
+                                              const stage = school?.stages?.[psSelection.stageId];
+                                              return stage?.grades ? Object.values(stage.grades).map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>) : null;
+                                          })()}
+                                      </select>
                                   </div>
                               </>
                           ) : (

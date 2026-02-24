@@ -372,6 +372,7 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
             title: formData.title,
             content: formData.content || '',
             videoUrl: formData.videoUrl || '',
+            visibility: formData.visibility || 'public',
             createdAt: Date.now(),
             isPublished: true
           });
@@ -381,6 +382,7 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
             title: formData.title,
             description: formData.description || '',
             dueDate: formData.dueDate ? new Date(formData.dueDate).getTime() : Date.now(),
+            visibility: formData.visibility || 'public',
             subjectId: selectedSubject.id,
             createdAt: Date.now()
           });
@@ -390,6 +392,7 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
             title: formData.title,
             durationMinutes: Number(formData.duration) || 60,
             type: formData.type || 'quiz',
+            visibility: formData.visibility || 'public',
             subjectId: selectedSubject.id,
             createdAt: Date.now()
           });
@@ -400,6 +403,7 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
           name: formData.name,
           code: formData.code || '',
           description: formData.description || '',
+          visibility: formData.visibility || 'public',
           icon: formData.icon || 'BookOpen',
           color: formData.color || 'blue'
         });
@@ -509,6 +513,14 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
               <div className="text-right">
                  <h3 className="font-bold text-gray-800 dark:text-white text-sm">{item.label}</h3>
                  {item.subLabel && <p className="text-[9px] text-gray-400">{item.subLabel}</p>}
+                 {item.data.visibility && item.data.visibility !== 'public' && (
+                     <span className={`text-[7px] font-black px-1.5 py-0.5 rounded-full uppercase ${
+                         item.data.visibility === 'soon' ? 'bg-orange-100 text-orange-600' : 
+                         item.data.visibility === 'admins' ? 'bg-blue-100 text-blue-600' : 'bg-red-100 text-red-600'
+                     }`}>
+                         {item.data.visibility === 'soon' ? 'قريبا' : item.data.visibility === 'admins' ? 'للمشرفين' : 'مخفي'}
+                     </span>
+                 )}
                  {item.type === 'subject' && item.data.supervisor_name && (
                      <div className="flex items-center gap-1 mt-1">
                         <UserCog className="w-3 h-3 text-primary" />
@@ -682,6 +694,29 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
                      <>
                         <input type="text" placeholder="اسم المادة" value={formData.name || ''} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white focus:ring-1 focus:ring-primary" />
                         <input type="text" placeholder="كود المادة" value={formData.code || ''} onChange={e => setFormData({...formData, code: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white focus:ring-1 focus:ring-primary" />
+                        <div className="space-y-2">
+                           <label className="block text-right text-[10px] font-black text-gray-400 uppercase mr-1">خيار الظهور</label>
+                           <div className="grid grid-cols-2 gap-2">
+                               {[
+                                   { id: 'public', label: 'للعامة' },
+                                   { id: 'admins', label: 'للمشرفين' },
+                                   { id: 'hidden', label: 'مخفي' },
+                                   { id: 'soon', label: 'قريبا' }
+                               ].map((opt) => (
+                                   <button
+                                       key={opt.id}
+                                       onClick={() => setFormData({ ...formData, visibility: opt.id })}
+                                       className={`p-2 rounded-xl border text-[10px] font-black transition-all ${
+                                           (formData.visibility || 'public') === opt.id 
+                                           ? 'border-primary bg-primary/10 text-primary' 
+                                           : 'border-gray-100 dark:border-gray-800 text-gray-400'
+                                       }`}
+                                   >
+                                       {opt.label}
+                                   </button>
+                               ))}
+                           </div>
+                        </div>
                      </>
                   )}
                   {selectedSubject && activeTab === 'lessons' && (
@@ -689,6 +724,29 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
                         <input type="text" placeholder="عنوان الدرس" value={formData.title || ''} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white focus:ring-1 focus:ring-primary" />
                         <input type="text" placeholder="رابط الفيديو (اختياري)" value={formData.videoUrl || ''} onChange={e => setFormData({...formData, videoUrl: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white dir-ltr" />
                         <textarea placeholder="محتوى نصي..." value={formData.content || ''} onChange={e => setFormData({...formData, content: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white h-24 focus:ring-1 focus:ring-primary" />
+                        <div className="space-y-2">
+                           <label className="block text-right text-[10px] font-black text-gray-400 uppercase mr-1">خيار الظهور</label>
+                           <div className="grid grid-cols-2 gap-2">
+                               {[
+                                   { id: 'public', label: 'للعامة' },
+                                   { id: 'admins', label: 'للمشرفين' },
+                                   { id: 'hidden', label: 'مخفي' },
+                                   { id: 'soon', label: 'قريبا' }
+                               ].map((opt) => (
+                                   <button
+                                       key={opt.id}
+                                       onClick={() => setFormData({ ...formData, visibility: opt.id })}
+                                       className={`p-2 rounded-xl border text-[10px] font-black transition-all ${
+                                           (formData.visibility || 'public') === opt.id 
+                                           ? 'border-primary bg-primary/10 text-primary' 
+                                           : 'border-gray-100 dark:border-gray-800 text-gray-400'
+                                       }`}
+                                   >
+                                       {opt.label}
+                                   </button>
+                               ))}
+                           </div>
+                        </div>
                      </>
                   )}
                   {selectedSubject && (activeTab === 'assignments' || activeTab === 'exams') && (
@@ -697,6 +755,29 @@ const CourseContentManager: React.FC<CourseContentManagerProps> = ({ onBack }) =
                         <textarea placeholder="الوصف" value={formData.description || ''} onChange={e => setFormData({...formData, description: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white h-24" />
                         {activeTab === 'assignments' && <input type="date" value={formData.dueDate || ''} onChange={e => setFormData({...formData, dueDate: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white" />}
                         {activeTab === 'exams' && <input type="number" placeholder="المدة بالدقائق" value={formData.duration || ''} onChange={e => setFormData({...formData, duration: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-800 rounded-xl text-right text-sm outline-none dark:text-white" />}
+                        <div className="space-y-2">
+                           <label className="block text-right text-[10px] font-black text-gray-400 uppercase mr-1">خيار الظهور</label>
+                           <div className="grid grid-cols-2 gap-2">
+                               {[
+                                   { id: 'public', label: 'للعامة' },
+                                   { id: 'admins', label: 'للمشرفين' },
+                                   { id: 'hidden', label: 'مخفي' },
+                                   { id: 'soon', label: 'قريبا' }
+                               ].map((opt) => (
+                                   <button
+                                       key={opt.id}
+                                       onClick={() => setFormData({ ...formData, visibility: opt.id })}
+                                       className={`p-2 rounded-xl border text-[10px] font-black transition-all ${
+                                           (formData.visibility || 'public') === opt.id 
+                                           ? 'border-primary bg-primary/10 text-primary' 
+                                           : 'border-gray-100 dark:border-gray-800 text-gray-400'
+                                       }`}
+                                   >
+                                       {opt.label}
+                                   </button>
+                               ))}
+                           </div>
+                        </div>
                      </>
                   )}
                   <div className="flex gap-2 pt-2">

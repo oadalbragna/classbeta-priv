@@ -8,7 +8,7 @@ import {
   Settings, LayoutGrid, PenTool, Library, Monitor, Calculator, Send, 
   AlertCircle, Sparkles, Wand2, Star, Smile, Frown, Book, Palette, 
   Gamepad2, UserPlus, ListChecks, Award, Download, Trophy, Crown, ShieldCheck, 
-  UserCog, UserCheck, Briefcase, Logic, Lock, Image as ImageIcon, Link as LinkIcon, Code, UploadCloud, File, Video,
+  UserCog, UserCheck, Briefcase, Lock, Image as ImageIcon, Link as LinkIcon, Code, UploadCloud, File, Video,
   Lightbulb, Paperclip, Check, Mic, MessageSquare, Eye
 } from 'lucide-react';
 import { ref, onValue, push, set, remove, serverTimestamp, update, get, query, orderByChild, equalTo } from 'firebase/database';
@@ -23,7 +23,7 @@ interface PrimaryAdminDashboardProps {
   userData?: any;
 }
 
-type AdminMode = 'selection' | 'supervisor' | 'teacher';
+type AdminMode = 'selection' | 'supervisor' | 'teacher' | 'settings';
 
 const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, userData }) => {
   const { dir } = useTheme();
@@ -36,7 +36,7 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
 
   // Navigation State
   const [adminMode, setAdminMode] = useState<AdminMode>('selection');
-  const [activeTab, setActiveTab] = useState<'content' | 'assignments' | 'students'>('content');
+  const [activeTab, setActiveTab] = useState<'content' | 'assignments' | 'students' | 'global'>('content');
   const [subTab, setSubTab] = useState<string>('lessons');
   
   // Data State
@@ -44,6 +44,12 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
   const [levels, setLevels] = useState<any[]>([]);
   const [dataList, setDataList] = useState<any[]>([]);
   const [allTeachers, setAllTeachers] = useState<any[]>([]);
+  
+  // Global Settings State
+  const [globalConfig, setGlobalConfig] = useState<any>({ welcomeMessage: '', welcomeImage: '' });
+  const [newsList, setNewsList] = useState<any[]>([]);
+  const [newNewsText, setNewNewsText] = useState('');
+  
   const [assignedSubjects, setAssignedSubjects] = useState<any[]>([]); 
   const [loading, setLoading] = useState(true);
   
@@ -68,6 +74,11 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
   const [editingQuizData, setEditingQuizData] = useState<any>(null); // For editing quizzes
   const [isManagingSchedule, setIsManagingSchedule] = useState(false);
   const [isStreaming, setIsStreaming] = useState<any>(null);
+
+  // --- حالات إدارة الملخصات المطورة ---
+  const [summarySearchQuery, setSummarySearchQuery] = useState('');
+  const [summarySubjectFilter, setSummarySubjectFilter] = useState('all');
+  const [summaryStatusFilter, setSummaryStatusFilter] = useState('all');
 
   // 1. جلب قائمة الفصول المشرف عليها آنياً عند الدخول
   useEffect(() => {
@@ -126,11 +137,46 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
       
       const path = `sch/subjects/${selectedClassId}/${modalData.subjectId}/${subTab}`;
       const unsubscribe = onValue(ref(db, path), (snap) => {
-          setDataList(snap.exists() ? Object.entries(snap.val()).map(([k, v]: any) => ({ id: k, ...v })) : []);
+          let list = snap.exists() ? Object.entries(snap.val()).map(([k, v]: any) => ({ id: k, ...v })) : [];
+          
+          if (subTab === 'exams') {
+              try {
+                  const localQuizzes = JSON.parse(localStorage.getItem('local_quizzes') || '[]');
+                  const filteredLocal = localQuizzes.filter((lq: any) => 
+                      lq.subjectId === modalData.subjectId
+                  );
+                  const firebaseIds = new Set(list.map(q => q.id));
+                  filteredLocal.forEach((lq: any) => {
+                      if (!firebaseIds.has(lq.id)) {
+                          list.push({ ...lq, isLocal: true });
+                      }
+                  });
+              } catch (e) {}
+          }
+          setDataList(list);
       });
 
       return () => unsubscribe();
   }, [selectedClassId, modalData.subjectId, subTab, activeTab]);
+
+  // جلب إعدادات الواجهة العالمية للمرحلة الابتدائية
+  useEffect(() => {
+      if (adminMode === 'settings') {
+          const configRef = ref(db, 'education/school/primary/mission');
+          onValue(configRef, (snap) => {
+              if (snap.exists()) setGlobalConfig(snap.val());
+          });
+
+          const newsRef = ref(db, 'education/school/primary/news');
+          onValue(newsRef, (snap) => {
+              if (snap.exists()) {
+                  setNewsList(Object.entries(snap.val()).map(([k, v]: any) => ({ id: k, ...v })));
+              } else {
+                  setNewsList([]);
+              }
+          });
+      }
+  }, [adminMode]);
 
   // جلب المعلمين (للمشرف)
   useEffect(() => {
@@ -145,11 +191,11 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
   }, [adminMode]);
 
   // --- File Upload Logic (Telegram Bridge) ---
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'cover' | 'video' | 'attachment') => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'cover' | 'video' | 'attachment' | 'global') => {
       const file = e.target.files?.[0];
       if (!file) return;
 
-      setUploadingState(type);
+      setUploadingState(type === 'global' ? 'cover' : type);
       
       const botToken = '8300515932:AAFOj6scD2bqKamDbII87hTANq1PTzJZZmU';
       const chatId = '1086351274';
@@ -179,24 +225,15 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
               const result = data.result;
               let fileId = '';
               
-              // Safe check for file_id existence
               if (method === 'sendPhoto' && Array.isArray(result.photo) && result.photo.length > 0) {
                   fileId = result.photo[result.photo.length - 1].file_id;
               } else if (method === 'sendVideo' && result.video) {
                   fileId = result.video.file_id;
               } else if (result.document) {
                   fileId = result.document.file_id;
-              } else if (result.audio) {
-                  fileId = result.audio.file_id;
-              }
-
-              // Fallback to document if specific type failed but document exists
-              if (!fileId && result.document) {
-                  fileId = result.document.file_id;
               }
 
               if (fileId) {
-                  // Get Direct Path
                   const fileInfoRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
                   const fileInfo = await fileInfoRes.json();
 
@@ -204,7 +241,6 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
                        const shortId = `f_${Math.random().toString(36).substring(2, 12)}`;
                        const directUrl = `https://api.telegram.org/file/bot${botToken}/${fileInfo.result.file_path}`;
                        
-                       // Save Metadata
                        await set(ref(db, `meta_data/safe_links/${shortId}`), {
                            id: shortId,
                            name: file.name,
@@ -221,25 +257,21 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
                        } else if (type === 'video') {
                            setModalData((prev: any) => ({ ...prev, videoUrl: finalUrl, videoName: file.name }));
                        } else if (type === 'attachment') {
+                           setModalData((prev: any) => ({ ...prev, url: finalUrl, fileName: file.name }));
                            setTempAttachment(prev => ({ 
                                ...prev, 
                                url: finalUrl, 
                                name: file.name, 
                                type: file.type.includes('pdf') ? 'pdf' : file.type.includes('image') ? 'image' : 'file' 
                            }));
+                       } else if (type === 'global') {
+                           setGlobalConfig((prev: any) => ({ ...prev, image: finalUrl }));
                        }
                   }
-              } else {
-                  console.error("Telegram did not return a valid file structure", result);
-                  alert('فشل استخراج ملف من الخادم');
               }
-          } else {
-              console.error("Telegram API Error:", data);
-              alert('فشل الرفع: ' + (data.description || 'Unknown error'));
           }
       } catch (err) {
           console.error(err);
-          alert('خطأ في الاتصال');
       } finally {
           setUploadingState('none');
       }
@@ -273,40 +305,69 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
   const handleSaveContent = async () => {
       if (actionLoading || teacherRole === 'viewer') return;
       setActionLoading(true);
+      
       const hubId = selectedClassId;
-      const subjectId = modalData.subjectId;
+      const { subjectId, subjectName, ...pureData } = modalData; // استخراج بيانات السياق لتنقية الحمولة
       
       if (modalType === 'add_primary_subject' && (isGlobalAdmin || teacherRole === 'admin')) {
-          const newSubRef = push(ref(db, `sch/subjects/${hubId}`));
-          await set(newSubRef, { name: modalData.name, code: modalData.code || '', createdAt: serverTimestamp(), authorUid: currentUid });
+          const payload = { 
+              name: modalData.name, 
+              code: modalData.code || '', 
+              visibility: modalData.visibility || 'public',
+              updatedAt: serverTimestamp()
+          };
+
+          if (modalData.id) {
+              await update(ref(db, `sch/subjects/${hubId}/${modalData.id}`), payload);
+          } else {
+              const newSubRef = push(ref(db, `sch/subjects/${hubId}`));
+              await set(newSubRef, { 
+                  ...payload,
+                  createdAt: serverTimestamp(), 
+                  authorUid: currentUid 
+              });
+          }
           setShowModal(false);
           setActionLoading(false);
           return;
       }
 
-      const path = `sch/subjects/${hubId}/${subjectId}/${subTab}`;
+      let collectionName = subTab;
+      // ... mapping logic remains same ...
+      if (subTab === 'lessons') collectionName = 'lessons';
+      else if (subTab === 'assignments') collectionName = 'assignments';
+      else if (subTab === 'exams') collectionName = 'exams';
+      else if (subTab === 'live') collectionName = 'live';
+      else if (subTab === 'documents') collectionName = 'documents';
+      else if (subTab === 'summaries') collectionName = 'summaries';
+      else if (subTab === 'games') collectionName = 'games';
+
+      const path = `sch/subjects/${hubId}/${subjectId}/${collectionName}`;
+      const selectedLevel = levels.find(l => l.id === hubId);
+      
       const payload = { 
-          ...modalData, 
+          ...pureData, 
+          num_hub: selectedLevel?.num_hub || '', // الاعتماد على num_hub الخاص بالصف المختار
           authorUid: currentUid, 
-          // Keep creation time if editing, else new timestamp
           createdAt: modalData.createdAt || serverTimestamp(),
           updatedAt: serverTimestamp(), 
-          author: userData?.display_name || 'مشرف المادة',
-          // Ensure Publish Date is handled
+          author: userData?.display_name || 'مشرف المرحلة',
           publishAt: modalData.publishAt ? new Date(modalData.publishAt).getTime() : serverTimestamp()
       };
       
-      if (modalData.id) {
-          // Update existing
-          await update(ref(db, `${path}/${modalData.id}`), payload);
-      } else {
-          // Create new
-          await push(ref(db, path), payload);
+      try {
+          if (modalData.id) {
+              await update(ref(db, `${path}/${modalData.id}`), payload);
+          } else {
+              await push(ref(db, path), payload);
+          }
+          setShowModal(false);
+          setModalData({});
+      } catch (err) {
+          alert("خطأ في مزامنة البيانات مع الفصل الدراسي");
+      } finally {
+          setActionLoading(false);
       }
-      
-      setShowModal(false);
-      setModalData({});
-      setActionLoading(false);
   };
 
   const handleEditContent = (item: any) => {
@@ -375,12 +436,24 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
         </div>
         <div className="grid grid-cols-1 gap-4">
             {isGlobalAdmin && (
+                <button onClick={() => setAdminMode('settings')} className="group relative bg-white dark:bg-gray-800 p-8 rounded-[2.5rem] border-2 border-purple-100 hover:border-purple-500 shadow-sm hover:shadow-xl transition-all text-right overflow-hidden">
+                    <div className="absolute -left-4 -bottom-4 opacity-5 group-hover:opacity-10 transition-opacity"><Settings className="w-32 h-32" /></div>
+                    <div className="flex items-center gap-5 relative z-10">
+                        <div className="w-16 h-16 bg-purple-50 rounded-3xl flex items-center justify-center text-purple-600 group-hover:scale-110 transition-transform"><Wand2 className="w-8 h-8" /></div>
+                        <div>
+                            <h3 className="text-xl font-black text-gray-800 dark:text-white">إعدادات الواجهة الرئيسية</h3>
+                            <p className="text-xs text-gray-400 font-bold mt-1">تعديل الأخبار، الترحيب، والعناصر العامة</p>
+                        </div>
+                    </div>
+                </button>
+            )}
+            {isGlobalAdmin && (
                 <button onClick={() => setAdminMode('supervisor')} className="group relative bg-white dark:bg-gray-800 p-8 rounded-[2.5rem] border-2 border-primary/10 hover:border-primary shadow-sm hover:shadow-xl transition-all text-right overflow-hidden">
                     <div className="absolute -left-4 -bottom-4 opacity-5 group-hover:opacity-10 transition-opacity"><Crown className="w-32 h-32" /></div>
                     <div className="flex items-center gap-5 relative z-10">
                         <div className="w-16 h-16 bg-primary/10 rounded-3xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform"><ShieldCheck className="w-8 h-8" /></div>
                         <div>
-                            <h3 className="text-xl font-black text-gray-800 dark:text-white">الإشراف والتحكم الكامل</h3>
+                            <h3 className="text-xl font-black text-gray-800 dark:text-white">إشراف الفصول والمواد</h3>
                             <p className="text-xs text-gray-400 font-bold mt-1">تحكم شامل في الهيكل والمواد والتعيينات</p>
                         </div>
                     </div>
@@ -450,9 +523,20 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
                                         <BookOpen className="w-6 h-6" />
                                     </div>
                                     <span className="text-xs font-black dark:text-white block truncate w-full">{sub.name}</span>
+                                    {sub.visibility && sub.visibility !== 'public' && (
+                                        <span className={`text-[7px] font-black px-1.5 py-0.5 rounded-full uppercase ${
+                                            sub.visibility === 'soon' ? 'bg-orange-100 text-orange-600' : 
+                                            sub.visibility === 'admins' ? 'bg-blue-100 text-blue-600' : 'bg-red-100 text-red-600'
+                                        }`}>
+                                            {sub.visibility === 'soon' ? 'قريبا' : sub.visibility === 'admins' ? 'للمشرفين' : 'مخفي'}
+                                        </span>
+                                    )}
                                 </button>
                                 {(isGlobalAdmin || teacherRole === 'admin') && (
-                                    <button onClick={() => { if(confirm('حذف المادة؟')) remove(ref(db, `sch/subjects/${selectedClassId}/${sub.id}`)); }} className="absolute top-2 left-2 p-1.5 text-red-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity bg-white dark:bg-gray-800 rounded-lg shadow-sm border"><Trash2 className="w-3.5 h-3.5" /></button>
+                                    <div className="absolute top-2 left-2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <button onClick={() => { setModalType('add_primary_subject'); setModalData({ ...sub, id: sub.id }); setShowModal(true); }} className="p-1.5 text-blue-400 hover:text-blue-600 bg-white dark:bg-gray-800 rounded-lg shadow-sm border"><Edit3 className="w-3.5 h-3.5" /></button>
+                                        <button onClick={() => { if(confirm('حذف المادة؟')) remove(ref(db, `sch/subjects/${selectedClassId}/${sub.id}`)); }} className="p-1.5 text-red-300 hover:text-red-500 bg-white dark:bg-gray-800 rounded-lg shadow-sm border"><Trash2 className="w-3.5 h-3.5" /></button>
+                                    </div>
                                 )}
                             </div>
                         ))}
@@ -487,8 +571,10 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
                   { id: 'lessons', label: 'الدروس', icon: Library },
                   { id: 'assignments', label: 'الواجبات', icon: PenTool },
                   { id: 'exams', label: 'الاختبارات', icon: Calculator },
+                  { id: 'documents', label: 'المستندات', icon: FileText },
+                  { id: 'summaries', label: 'الملخصات', icon: FileText },
                   { id: 'live', label: 'البث المباشر', icon: Radio },
-                  { id: 'suggestions', label: 'اقتراحات إضافية', icon: Lightbulb }
+                  { id: 'games', label: 'ألعاب تعليمية', icon: Gamepad2 }
                 ].map(tab => (
                     <button key={tab.id} onClick={() => setSubTab(tab.id)} className={`min-w-fit px-5 py-3 rounded-[1.5rem] text-[11px] font-black flex items-center gap-2.5 transition-all shadow-sm ${subTab === tab.id ? 'bg-primary text-white scale-105' : 'bg-white dark:bg-gray-800 text-gray-400 border'}`}>
                         <tab.icon className="w-4 h-4" /> {tab.label}
@@ -497,10 +583,10 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
           </div>
 
           <div className="bg-white dark:bg-gray-800 p-6 rounded-[2.5rem] border shadow-sm min-h-[450px]">
-              <div className="flex justify-between items-center mb-8">
+              <div className="flex justify-between items-center mb-6">
                  <div className="text-right">
-                    <h4 className="font-black text-xs dark:text-white capitalize">قائمة {subTab === 'suggestions' ? 'الاقتراحات' : subTab}</h4>
-                    <p className="text-[9px] text-gray-400 font-bold">المحتوى المنشور حالياً</p>
+                    <h4 className="font-black text-xs dark:text-white capitalize">{subTab === 'summaries' ? 'نظام إدارة الملخصات الأكاديمية' : `قائمة ${subTab === 'suggestions' ? 'الاقتراحات' : subTab}`}</h4>
+                    <p className="text-[9px] text-gray-400 font-bold">{subTab === 'summaries' ? 'إدارة المحتوى والمراجع والملخصات' : 'المحتوى المنشور حالياً'}</p>
                  </div>
                  {teacherRole !== 'viewer' && (
                      <button onClick={() => { 
@@ -509,46 +595,146 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
                             setIsCreatingQuiz(true);
                          } else { 
                             setModalType(`add_${subTab}`); 
-                            setModalData({...modalData, title: '', videoUrl: '', attachments: [], id: null}); 
+                            setModalData({...modalData, title: '', author: '', description: '', status: 'active', fileType: 'pdf', views: 0, downloads: 0, attachments: [], id: null}); 
                             setShowModal(true); 
                          }
-                     }} className="bg-primary text-white p-2.5 rounded-xl active:scale-95 transition-all shadow-lg"><Plus className="w-6 h-6" /></button>
+                     }} className="bg-primary text-white p-2.5 rounded-xl active:scale-95 transition-all shadow-lg shadow-primary/20"><Plus className="w-6 h-6" /></button>
                  )}
               </div>
 
+              {subTab === 'summaries' && (
+                  <div className="space-y-4 mb-8 animate-fade-in">
+                      {/* Search & Filters */}
+                      <div className="relative group">
+                          <input 
+                            type="text" 
+                            placeholder="ابحث بالعنوان أو اسم الأستاذ..." 
+                            value={summarySearchQuery}
+                            onChange={(e) => setSummarySearchQuery(e.target.value)}
+                            className="w-full p-4 pr-12 bg-gray-50 dark:bg-gray-900 rounded-2xl text-right text-xs font-black border-2 border-transparent focus:border-primary/30 outline-none transition-all"
+                          />
+                          <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-gray-400 group-focus-within:text-primary transition-colors" />
+                      </div>
+                      
+                      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                          <button onClick={() => setSummaryStatusFilter('all')} className={`px-4 py-2 rounded-xl text-[9px] font-black transition-all ${summaryStatusFilter === 'all' ? 'bg-primary/10 text-primary border border-primary/20' : 'bg-gray-50 dark:bg-gray-900 text-gray-400 border'}`}>الكل</button>
+                          <button onClick={() => setSummaryStatusFilter('active')} className={`px-4 py-2 rounded-xl text-[9px] font-black transition-all ${summaryStatusFilter === 'active' ? 'bg-green-50 text-green-600 border border-green-200' : 'bg-gray-50 dark:bg-gray-900 text-gray-400 border'}`}>نشط</button>
+                          <button onClick={() => setSummaryStatusFilter('archived')} className={`px-4 py-2 rounded-xl text-[9px] font-black transition-all ${summaryStatusFilter === 'archived' ? 'bg-orange-50 text-orange-600 border border-orange-200' : 'bg-gray-50 dark:bg-gray-900 text-gray-400 border'}`}>مؤرشف</button>
+                      </div>
+                  </div>
+              )}
+
               {loading ? <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div> : (
-                  <div className="space-y-3">
-                      {dataList.map(item => (
-                        <div key={item.id} className="p-4 bg-gray-50 dark:bg-gray-900 rounded-3xl flex justify-between items-center border border-transparent hover:border-primary/20 transition-all group">
-                            <div className="text-right">
-                                <h5 className="font-black text-xs dark:text-white">{item.title || item.name}</h5>
-                                <div className="flex items-center justify-end gap-1.5 mt-1">
-                                    {subTab === 'assignments' && <span className="text-[8px] text-orange-500 font-bold bg-orange-50 dark:bg-orange-900/20 px-2 py-0.5 rounded">تسليم: {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : 'مفتوح'}</span>}
-                                    {subTab === 'live' && <span className="text-[8px] text-red-500 font-bold bg-red-50 dark:bg-red-900/20 px-2 py-0.5 rounded flex items-center gap-1"><Video className="w-2.5 h-2.5" /> بث</span>}
-                                    <span className="text-[8px] text-gray-400 font-bold">بواسطة: {item.author || 'المشرف'}</span>
+                  <div className="space-y-4">
+                      {dataList
+                        .filter(item => {
+                            const types = ['summaries', 'documents', 'games', 'assignments', 'live', 'exams'];
+                            if (types.includes(subTab)) {
+                                const matchesSearch = (item.title || '').toLowerCase().includes(summarySearchQuery.toLowerCase()) || 
+                                                     (item.authorName || item.author || '').toLowerCase().includes(summarySearchQuery.toLowerCase());
+                                const matchesStatus = summaryStatusFilter === 'all' || item.status === summaryStatusFilter;
+                                return matchesSearch && matchesStatus;
+                            }
+                            return true;
+                        })
+                        .map(item => {
+                        const isLive = subTab === 'live';
+                        const isGame = subTab === 'games';
+                        const isAssignment = subTab === 'assignments';
+                        const isExam = subTab === 'exams';
+
+                        return (
+                            <div key={item.id} className={`p-1 bg-white dark:bg-gray-800 rounded-[2.2rem] border-2 shadow-sm flex items-center transition-all group overflow-hidden ${item.status === 'archived' ? 'opacity-60 grayscale-[0.5] border-gray-100' : 'border-transparent hover:border-primary/20'}`}>
+                                <div className="w-20 h-28 shrink-0 relative overflow-hidden rounded-[1.8rem] m-1 shadow-inner bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+                                    {item.image ? (
+                                        <img src={item.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                                    ) : (
+                                        <div className={`w-full h-full flex flex-col items-center justify-center ${isLive ? 'text-red-500/20' : isGame ? 'text-purple-500/20' : isExam ? 'text-blue-600/20' : 'text-primary/20'}`}>
+                                            {isLive ? <Radio className="w-10 h-10" /> : isGame ? <Gamepad2 className="w-10 h-10" /> : isExam ? <Calculator className="w-10 h-10" /> : isAssignment ? <PenTool className="w-10 h-10" /> : <FileText className="w-10 h-10" />}
+                                        </div>
+                                    )}
+                                    {item.isFeatured && (
+                                        <div className="absolute top-0 left-0 bg-yellow-400 p-1.5 rounded-br-2xl shadow-lg z-10">
+                                            <Star className="w-3.5 h-3.5 text-white fill-current animate-pulse" />
+                                        </div>
+                                    )}
+                                    {isLive && item.status === 'live' && (
+                                        <div className="absolute top-2 right-2 flex items-center gap-1 bg-red-600 px-2 py-0.5 rounded-full animate-pulse">
+                                            <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
+                                            <span className="text-[7px] font-black text-white uppercase">مباشر</span>
+                                        </div>
+                                    )}
+                                </div>
+                                
+                                <div className="flex-1 px-4 text-right py-2">
+                                    <div className="flex justify-between items-start">
+                                        <div className="flex gap-1">
+                                            {teacherRole !== 'viewer' && (item.authorUid === currentUid || isGlobalAdmin) && (
+                                                <>
+                                                    <button onClick={() => handleEditContent(item)} className="p-1.5 text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg"><Edit3 className="w-3.5 h-3.5" /></button>
+                                                    <button onClick={() => handleDeleteContent(item.id)} className="p-1.5 text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                                                </>
+                                            )}
+                                        </div>
+                                        <div className="text-right">
+                                            <h5 className="font-black text-[13px] dark:text-white leading-tight truncate max-w-[150px]">{item.title || item.name}</h5>
+                                            {item.term && <span className="text-[7px] font-black text-primary bg-primary/5 px-1.5 py-0.5 rounded-md mt-1 inline-block">ف{item.term}</span>}
+                                        </div>
+                                    </div>
+                                    
+                                    <p className="text-[10px] text-gray-500 font-bold mt-1">
+                                        {isLive ? `المحاضر: ${item.instructor || 'غير محدد'}` : 
+                                         isExam ? `الأسئلة: ${item.questionsCount || item.questions?.length || 0} سؤال` : 
+                                         isAssignment ? `الدرجة: ${item.points || 0}` : 
+                                         `بواسطة: ${item.authorName || item.author || 'المشرف'}`}
+                                    </p>
+                                    
+                                    <div className="flex items-center justify-end gap-3 mt-3">
+                                        {isExam ? (
+                                            <div className="flex items-center gap-1 text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100">
+                                                <Clock className="w-3 h-3" />
+                                                <span>{item.duration || 0} دقيقة</span>
+                                            </div>
+                                        ) : isAssignment ? (
+                                            <div className="flex items-center gap-1 text-[9px] font-black text-orange-500">
+                                                <Calendar className="w-3 h-3" />
+                                                <span>ينتهي: {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : 'مفتوح'}</span>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="flex items-center gap-1 text-[9px] font-black text-yellow-600 bg-yellow-50 px-2 py-0.5 rounded-lg border border-yellow-100">
+                                                    <Star className="w-3 h-3 fill-current" />
+                                                    <span>+{item.rewardStars || 5}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1 text-[9px] font-black text-gray-400">
+                                                    <Eye className="w-3 h-3 text-primary" />
+                                                    <span>{item.views || 0}</span>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                    
+                                    <div className="flex items-center justify-end gap-1.5 mt-2">
+                                        {item.visibility && item.visibility !== 'public' && (
+                                            <span className={`text-[7px] font-black px-2 py-0.5 rounded-full uppercase tracking-tighter ${
+                                                item.visibility === 'soon' ? 'bg-orange-100 text-orange-600' : 
+                                                item.visibility === 'admins' ? 'bg-blue-100 text-blue-600' : 'bg-red-100 text-red-600'
+                                            }`}>
+                                                {item.visibility === 'soon' ? 'قريبا' : item.visibility === 'admins' ? 'للمشرفين' : 'مخفي'}
+                                            </span>
+                                        )}
+                                        <span className={`text-[7px] font-black px-2 py-0.5 rounded-full uppercase tracking-tighter ${
+                                            item.difficulty === 'hard' ? 'bg-red-500 text-white shadow-lg shadow-red-500/20' : 
+                                            item.difficulty === 'medium' ? 'bg-blue-50 text-blue-600' : 'bg-green-50 text-green-600'
+                                        }`}>{item.difficulty === 'hard' ? 'تحدي' : item.difficulty === 'easy' ? 'سهل' : 'متوسط'}</span>
+                                        <span className={`text-[7px] font-black px-2 py-0.5 rounded-full uppercase tracking-tighter ${
+                                            isLive ? 'bg-red-50 text-red-600' : isGame ? 'bg-purple-50 text-purple-600' : isExam ? 'bg-blue-50 text-blue-600' : isAssignment ? 'bg-orange-50 text-orange-600' : 'bg-blue-50 text-blue-600'
+                                        }`}>{item.fileType || item.category || (isLive ? 'Link' : isExam ? 'Exam' : 'Resource')}</span>
+                                    </div>
                                 </div>
                             </div>
-                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                {teacherRole !== 'viewer' && (item.authorUid === currentUid || teacherRole === 'admin' || isGlobalAdmin) ? (
-                                    <>
-                                        <button onClick={() => {
-                                            if (subTab === 'exams') {
-                                                setEditingQuizData(item);
-                                                setIsCreatingQuiz(true);
-                                            } else {
-                                                setModalData({ ...modalData, ...item });
-                                                setModalType(`add_${subTab}`);
-                                                setShowModal(true);
-                                            }
-                                        }} className="p-2 text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-xl transition-colors"><Edit3 className="w-4 h-4" /></button>
-                                        <button onClick={() => handleDeleteContent(item.id)} className="p-2 text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-xl transition-colors"><Trash2 className="w-4 h-4" /></button>
-                                    </>
-                                ) : (
-                                    <div className="p-2 text-gray-300" title="لا تملك صلاحية التعديل"><Lock className="w-4 h-4" /></div>
-                                )}
-                            </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                       {dataList.length === 0 && (
                           <div className="text-center py-20 text-gray-300">
                               <Library className="w-12 h-12 mx-auto mb-3 opacity-20" />
@@ -561,7 +747,64 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
       </div>
   );
 
-  if (isCreatingQuiz) return <CreateQuizPage onBack={() => { setIsCreatingQuiz(false); setEditingQuizData(null); }} userData={userData} additionalMetadata={{ hubId: selectedClassId, subjectId: modalData.subjectId }} quizData={editingQuizData} />;
+  const GlobalSettingsView = () => (
+      <div className="p-4 space-y-6 animate-fade-in">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-[2.5rem] border shadow-sm">
+              <h3 className="font-black text-sm mb-4">الرسالة الترحيبية (Mission)</h3>
+              <div className="space-y-4">
+                  <div>
+                      <label className="block text-right text-[10px] font-black text-gray-400 mb-1">نص الترحيب</label>
+                      <textarea value={globalConfig.text} onChange={e => setGlobalConfig({...globalConfig, text: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-xs font-bold border-none outline-none h-24 resize-none" placeholder="اكتب رسالة ترحيبية للمرحلة الابتدائية..." />
+                  </div>
+                  <div>
+                      <label className="block text-right text-[10px] font-black text-gray-400 mb-1">صورة الترحيب</label>
+                      <div className="flex gap-2">
+                          <input type="text" value={globalConfig.image || ''} onChange={e => setGlobalConfig({...globalConfig, image: e.target.value})} className="flex-1 p-3 bg-gray-50 dark:bg-gray-950 rounded-xl text-[10px] font-mono border-none outline-none" placeholder="رابط الصورة..." />
+                          <button onClick={() => fileInputRef.current?.click()} className="p-3 bg-purple-50 text-purple-600 rounded-xl active:scale-95 transition-all">
+                              <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'global')} />
+                              {uploadingState === 'cover' ? <Loader2 className="w-5 h-5 animate-spin" /> : <ImageIcon className="w-5 h-5" />}
+                          </button>
+                      </div>
+                  </div>
+                  <button onClick={() => { update(ref(db, 'education/school/primary/mission'), globalConfig); alert('تم الحفظ'); }} className="w-full py-3 bg-purple-600 text-white rounded-2xl text-xs font-black shadow-lg active:scale-95 transition-all">تحديث الإعدادات العامة</button>
+              </div>
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-[2.5rem] border shadow-sm">
+              <h3 className="font-black text-sm mb-4">شريط الأخبار (News)</h3>
+              <div className="flex gap-2 mb-4">
+                  <input type="text" value={newNewsText} onChange={e => setNewNewsText(e.target.value)} placeholder="خبر جديد..." className="flex-1 p-3 bg-gray-50 dark:bg-gray-950 border-none rounded-xl text-xs outline-none" />
+                  <button onClick={() => { if(newNewsText) { push(ref(db, 'education/school/primary/news'), { text: newNewsText, active: true, date: Date.now() }); setNewNewsText(''); } }} className="bg-primary text-white p-3 px-6 rounded-xl text-xs font-black shadow-sm">إضافة</button>
+              </div>
+              <div className="space-y-2">
+                  {newsList.map(item => (
+                      <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900 rounded-2xl group">
+                          <button onClick={() => remove(ref(db, `education/school/primary/news/${item.id}`))} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="w-4 h-4" /></button>
+                          <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 text-right flex-1 truncate">{item.text}</span>
+                      </div>
+                  ))}
+              </div>
+          </div>
+      </div>
+  );
+
+  if (isCreatingQuiz) {
+      const selectedLevel = levels.find(l => l.id === selectedClassId);
+      return (
+          <CreateQuizPage 
+            onBack={() => { setIsCreatingQuiz(false); setEditingQuizData(null); }} 
+            userData={userData} 
+            additionalMetadata={{ 
+                hubId: selectedClassId, 
+                subjectId: modalData.subjectId,
+                num_hub: selectedLevel?.num_hub || '',
+                author: userData?.display_name || 'مشرف المرحلة',
+                authorUid: currentUid
+            }} 
+            quizData={editingQuizData} 
+          />
+      );
+  }
   if (isManagingSchedule) return <ScheduleManagerPage onBack={() => setIsManagingSchedule(false)} hubId={selectedClassId} context="school" />;
   if (isStreaming) return <LiveStreamDashboard onBack={() => setIsStreaming(null)} streamData={isStreaming} hubId={selectedClassId} userData={userData} />;
 
@@ -570,13 +813,13 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
       
       {/* Dynamic Navigation Bar */}
       <div className="bg-white dark:bg-gray-800 p-4 pt-10 sticky top-0 z-[45] shadow-sm border-b flex items-center justify-between transition-all">
-        <button onClick={selectedClassId ? () => { setSelectedClassId(''); setAdminMode('selection'); } : onBack} className="p-2.5 bg-gray-50 dark:bg-gray-700 rounded-xl hover:bg-primary hover:text-white transition-all">
+        <button onClick={selectedClassId || adminMode !== 'selection' ? () => { setSelectedClassId(''); setAdminMode('selection'); } : onBack} className="p-2.5 bg-gray-50 dark:bg-gray-700 rounded-xl hover:bg-primary hover:text-white transition-all">
           <ArrowRight className="w-5 h-5 rotate-180" />
         </button>
         <div className="text-right">
           <h1 className="text-lg font-black text-gray-800 dark:text-white">إدارة المرحلة الابتدائية</h1>
           <p className="text-[9px] text-primary font-black uppercase tracking-widest mt-1">
-              {adminMode === 'supervisor' ? 'الإشراف والتحكم' : 'لوحة المعلم الممارس'}
+              {adminMode === 'supervisor' ? 'الإشراف والتحكم' : adminMode === 'settings' ? 'تخصيص الواجهة' : 'لوحة المعلم الممارس'}
           </p>
         </div>
         <div className="w-12 h-12 bg-primary/10 rounded-[1.5rem] flex items-center justify-center text-primary shadow-inner border border-primary/5">
@@ -585,20 +828,24 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
       </div>
 
       <div className="p-4">
-        {/* Class Selection Dropdown for Supervisors */}
-        {(isGlobalAdmin || supervisedHubs.length > 1) && selectedClassId && !modalData.subjectId && (
-            <div className="mb-4 bg-white dark:bg-gray-800 p-3 rounded-2xl border shadow-sm animate-slide-down">
-                <div className="flex items-center justify-between mb-2 px-1">
-                    <span className="text-[9px] font-black text-gray-400 uppercase">تبديل الفصل الدراسي</span>
-                    <Layers className="w-3.5 h-3.5 text-primary" />
-                </div>
-                <select 
-                    value={selectedClassId} 
-                    onChange={(e) => setSelectedClassId(e.target.value)} 
-                    className="w-full p-2.5 bg-gray-50 dark:bg-gray-900 rounded-xl text-right text-xs font-black dark:text-white border-none outline-none focus:ring-1 focus:ring-primary/20 transition-all"
-                >
-                    {levels.map(lvl => <option key={lvl.id} value={lvl.id}>{lvl.nm_ar}</option>)}
-                </select>
+        {/* Class & Term Selection - The main context */}
+        {selectedClassId && adminMode !== 'settings' && (
+            <div className="mb-4 bg-white dark:bg-gray-800 p-4 rounded-[2rem] border shadow-sm animate-slide-down space-y-4">
+                {(isGlobalAdmin || supervisedHubs.length > 1) && !modalData.subjectId && (
+                    <div>
+                        <div className="flex items-center justify-between mb-2 px-1">
+                            <span className="text-[9px] font-black text-gray-400 uppercase">تبديل الصف الدراسي</span>
+                            <Layers className="w-3.5 h-3.5 text-primary" />
+                        </div>
+                        <select 
+                            value={selectedClassId} 
+                            onChange={(e) => setSelectedClassId(e.target.value)} 
+                            className="w-full p-3 bg-gray-50 dark:bg-gray-900 rounded-2xl text-right text-xs font-black dark:text-white border-none outline-none focus:ring-1 focus:ring-primary/20 transition-all"
+                        >
+                            {levels.map(lvl => <option key={lvl.id} value={lvl.id}>{lvl.nm_ar}</option>)}
+                        </select>
+                    </div>
+                )}
             </div>
         )}
 
@@ -611,7 +858,8 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
         ) : (
             <>
                 {adminMode === 'selection' && !selectedClassId && <ModeSelectionView />}
-                {adminMode !== 'selection' && !selectedClassId && <ClassPickerView />}
+                {adminMode === 'settings' && <GlobalSettingsView />}
+                {adminMode !== 'selection' && adminMode !== 'settings' && !selectedClassId && <ClassPickerView />}
                 {selectedClassId && !modalData.subjectId && <SupervisorView />}
                 {selectedClassId && modalData.subjectId && <SubjectContentDetailView />}
             </>
@@ -654,239 +902,184 @@ const PrimaryAdminDashboard: React.FC<PrimaryAdminDashboardProps> = ({ onBack, u
                   {/* Scrollable Form Body */}
                   <div className="flex-1 overflow-y-auto p-6 space-y-6">
                       
-                      {modalType === 'add_primary_subject' && (
+                      {modalType === 'add_primary_subject' ? (
                           <div className="space-y-5">
                               <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-2xl text-right border border-blue-100 dark:border-blue-900/30">
                                   <p className="text-xs font-black text-blue-700 dark:text-blue-300">إضافة مادة جديدة للصف: {levels.find(l=>l.id===selectedClassId)?.nm_ar}</p>
                               </div>
                               <div>
                                   <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">اسم المادة</label>
-                                  <input type="text" onChange={e => setModalData({...modalData, name: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none transition-all" placeholder="مثلاً: التربية الإسلامية" />
+                                  <input type="text" value={modalData.name || ''} onChange={e => setModalData({...modalData, name: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none transition-all" placeholder="مثلاً: التربية الإسلامية" />
                               </div>
                               <div>
                                   <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">كود المادة (اختياري)</label>
-                                  <input type="text" onChange={e => setModalData({...modalData, code: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-left font-mono text-xs border-2 border-transparent focus:border-primary/50 outline-none transition-all" placeholder="ISL-1" />
+                                  <input type="text" value={modalData.code || ''} onChange={e => setModalData({...modalData, code: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-left font-mono text-xs border-2 border-transparent focus:border-primary/50 outline-none transition-all" placeholder="ISL-1" />
                               </div>
-                          </div>
-                      )}
-
-                      {modalType === 'add_suggestions' && (
-                          <div className="space-y-5">
                               <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">عنوان الاقتراح</label>
-                                  <input type="text" value={modalData.title} onChange={e => setModalData({...modalData, title: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none transition-all" placeholder="عنوان الاقتراح..." />
-                              </div>
-
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">التفاصيل / المحتوى</label>
-                                  <textarea value={modalData.description} onChange={e => setModalData({...modalData, description: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-2 border-transparent focus:border-primary/50 outline-none h-32 resize-none transition-all" placeholder="اكتب تفاصيل الاقتراح هنا..." />
-                              </div>
-
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">رابط إضافي (اختياري)</label>
-                                  <div className="relative">
-                                      <input type="text" value={modalData.url} onChange={e => setModalData({...modalData, url: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-left font-mono text-xs border-2 border-transparent focus:border-primary/50 outline-none pl-10 transition-all" placeholder="https://..." />
-                                      <LinkIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">خيار الظهور</label>
+                                  <div className="grid grid-cols-2 gap-2">
+                                      {[
+                                          { id: 'public', label: 'للعامة', icon: Eye, color: 'text-green-500' },
+                                          { id: 'admins', label: 'للمشرفين', icon: ShieldCheck, color: 'text-blue-500' },
+                                          { id: 'hidden', label: 'مخفي', icon: Lock, color: 'text-red-500' },
+                                          { id: 'soon', label: 'قريبا', icon: Clock, color: 'text-orange-500' }
+                                      ].map((opt) => (
+                                          <button
+                                              key={opt.id}
+                                              onClick={() => setModalData({ ...modalData, visibility: opt.id })}
+                                              className={`flex items-center justify-between p-3 rounded-xl border-2 transition-all ${
+                                                  (modalData.visibility || 'public') === opt.id 
+                                                  ? 'border-primary bg-primary/5' 
+                                                  : 'border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950'
+                                              }`}
+                                          >
+                                              <opt.icon className={`w-4 h-4 ${opt.color}`} />
+                                              <span className="text-[10px] font-black">{opt.label}</span>
+                                          </button>
+                                      ))}
                                   </div>
                               </div>
                           </div>
-                      )}
-
-                      {modalType === 'add_lessons' && (
+                      ) : modalType === 'assign_teacher' ? (
                           <div className="space-y-6">
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">بيانات الدرس</label>
-                                  <input type="text" value={modalData.title} onChange={e => setModalData({...modalData, title: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none mb-3" placeholder="عنوان الدرس الرئيسي..." />
-                                  <textarea value={modalData.description} onChange={e => setModalData({...modalData, description: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-2 border-transparent focus:border-primary/50 outline-none h-24 resize-none" placeholder="نبذة مختصرة عن محتوى الدرس..." />
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-3">
-                                  {/* Video Upload Card */}
-                                  <div onClick={() => videoInputRef.current?.click()} className="bg-gray-50 dark:bg-gray-950 p-5 rounded-[2rem] border-2 border-dashed border-gray-200 dark:border-gray-800 flex flex-col items-center justify-center cursor-pointer hover:border-primary hover:bg-primary/5 transition-all group relative overflow-hidden h-32">
-                                      <input type="file" ref={videoInputRef} className="hidden" accept="video/*" onChange={(e) => handleFileUpload(e, 'video')} />
-                                      {uploadingState === 'video' ? <Loader2 className="w-8 h-8 text-primary animate-spin" /> : modalData.videoUrl ? <div className="bg-green-500 rounded-full p-2"><Check className="w-6 h-6 text-white" /></div> : <Video className="w-8 h-8 text-gray-400 group-hover:text-primary transition-colors" />}
-                                      <span className="text-[9px] font-black text-gray-400 mt-2 uppercase">{modalData.videoUrl ? 'تم رفع الفيديو' : 'رفع فيديو'}</span>
-                                  </div>
-
-                                  {/* Cover Image Card */}
-                                  <div onClick={() => fileInputRef.current?.click()} className="bg-gray-50 dark:bg-gray-950 p-5 rounded-[2rem] border-2 border-dashed border-gray-200 dark:border-gray-800 flex flex-col items-center justify-center cursor-pointer hover:border-primary hover:bg-primary/5 transition-all group relative overflow-hidden h-32">
+                               <div className="bg-primary/5 p-4 rounded-2xl text-right border border-primary/10">
+                                  <p className="text-xs font-black text-primary">تعيين معلم لمادة: {modalData.subjectName}</p>
+                               </div>
+                               <select 
+                                  value={modalData.teacherId || ''} 
+                                  onChange={e => setModalData({...modalData, teacherId: e.target.value})}
+                                  className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-none outline-none"
+                               >
+                                   <option value="">اختر المعلم من القائمة...</option>
+                                   {allTeachers.map(t => <option key={t.id} value={t.id}>{t.display_name} (@{t.username})</option>)}
+                               </select>
+                          </div>
+                      ) : (
+                          /* الهيكل الموحد لجميع أنواع المحتوى (دروس، بث، ملخصات، إلخ) */
+                          <div className="space-y-6 animate-fade-in">
+                              
+                              {/* 1. رأس النموذج المشترك (البيانات الأساسية) */}
+                              <div className="flex gap-4">
+                                  <div onClick={() => fileInputRef.current?.click()} className="w-24 h-32 bg-gray-50 dark:bg-gray-950 rounded-[1.8rem] border-2 border-dashed border-gray-200 dark:border-gray-800 flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-all relative overflow-hidden shrink-0 shadow-inner">
                                       <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'cover')} />
-                                      {uploadingState === 'cover' ? <Loader2 className="w-8 h-8 text-primary animate-spin" /> : modalData.image ? <img src={modalData.image} className="w-full h-full absolute inset-0 object-cover opacity-60" /> : <ImageIcon className="w-8 h-8 text-gray-400 group-hover:text-primary transition-colors" />}
-                                      <span className="text-[9px] font-black text-gray-400 mt-2 z-10 uppercase">{modalData.image ? 'تم اختيار الغلاف' : 'صورة الغلاف'}</span>
-                                  </div>
-                              </div>
-
-                              <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-[2rem] border border-gray-100 dark:border-gray-800">
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-3 uppercase flex items-center justify-end gap-2">
-                                      المرفقات والمصادر
-                                      <Paperclip className="w-3 h-3" />
-                                  </label>
-                                  
-                                  {/* Tabs for Attachments */}
-                                  <div className="flex bg-white dark:bg-gray-900 p-1 rounded-xl mb-4 shadow-sm">
-                                      {['file', 'link', 'code'].map(t => (
-                                          <button 
-                                            key={t} 
-                                            onClick={() => setAttachmentTab(t as any)} 
-                                            className={`flex-1 py-2 rounded-lg text-[10px] font-black transition-all ${attachmentTab === t ? 'bg-primary text-white shadow-md' : 'text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'}`}
-                                          >
-                                              {t === 'file' ? 'ملف' : t === 'link' ? 'رابط' : 'كود'}
-                                          </button>
-                                      ))}
+                                      {uploadingState === 'cover' ? <Loader2 className="w-6 h-6 text-primary animate-spin" /> : modalData.image ? <img src={modalData.image} className="w-full h-full object-cover" /> : <ImageIcon className="w-8 h-8 text-gray-300" />}
+                                      {!modalData.image && <span className="text-[7px] font-black text-gray-400 mt-1 uppercase text-center">الغلاف</span>}
                                   </div>
                                   
-                                  <div className="flex gap-2 mb-3">
-                                      {attachmentTab === 'file' && (
-                                          <button onClick={() => attachmentInputRef.current?.click()} className="flex-1 py-3 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex items-center justify-center text-gray-400 hover:border-primary hover:text-primary transition-all bg-white dark:bg-gray-900">
-                                              <input type="file" ref={attachmentInputRef} className="hidden" onChange={(e) => handleFileUpload(e, 'attachment')} />
-                                              {uploadingState === 'attachment' ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-                                              <span className="text-[9px] font-bold mr-2">{tempAttachment.url ? 'تم الرفع' : 'اختر ملف'}</span>
-                                          </button>
-                                      )}
-                                      {attachmentTab === 'link' && <input type="text" value={tempAttachment.url} onChange={e => setTempAttachment({...tempAttachment, url: e.target.value})} placeholder="https://..." className="flex-1 p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-left text-xs outline-none focus:border-primary" />}
-                                      {attachmentTab === 'code' && <textarea value={tempAttachment.code} onChange={e => setTempAttachment({...tempAttachment, code: e.target.value})} placeholder="الصق الكود هنا..." className="flex-1 p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-left text-xs font-mono h-20 resize-none outline-none focus:border-primary" />}
-                                      
-                                      <button onClick={addAttachment} disabled={!tempAttachment.url && !tempAttachment.code} className="bg-gray-900 dark:bg-gray-700 text-white p-3 rounded-xl disabled:opacity-50 shadow-lg active:scale-95 transition-all"><Plus className="w-5 h-5" /></button>
-                                  </div>
-
-                                  <div className="space-y-2">
-                                      {modalData.attachments?.map((att: any, idx: number) => (
-                                          <div key={idx} className="flex justify-between items-center bg-white dark:bg-gray-900 p-2.5 rounded-xl border border-gray-100 dark:border-gray-700">
-                                              <span className="text-[9px] font-bold truncate max-w-[150px] text-gray-600 dark:text-gray-300">{att.name}</span>
-                                              <button onClick={() => removeAttachment(idx)} className="text-red-400 hover:bg-red-50 rounded-lg p-1 transition-colors"><X className="w-3.5 h-3.5" /></button>
-                                          </div>
-                                      ))}
-                                  </div>
-                              </div>
-                              
-                              <div className="bg-orange-50 dark:bg-orange-900/10 p-4 rounded-[2rem] border border-orange-100 dark:border-orange-800/30 flex items-center justify-between">
-                                  <div>
-                                      <span className="block text-[10px] font-black text-orange-600 dark:text-orange-400">تاريخ النشر (الجدولة)</span>
-                                      <p className="text-[8px] text-gray-400 font-bold mt-0.5">اتركه فارغاً للنشر فوراً</p>
-                                  </div>
-                                  <input type="datetime-local" onChange={e => setModalData({...modalData, publishAt: e.target.value})} className="bg-transparent text-[10px] font-bold text-gray-600 dark:text-gray-300 outline-none border-none" />
-                              </div>
-                          </div>
-                      )}
-
-                      {/* --- Assignment Form --- */}
-                      {modalType === 'add_assignments' && (
-                          <div className="space-y-6">
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">عنوان الواجب</label>
-                                  <input type="text" value={modalData.title} onChange={e => setModalData({...modalData, title: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none" placeholder="عنوان الواجب..." />
-                              </div>
-
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">تفاصيل / تعليمات</label>
-                                  <textarea value={modalData.description} onChange={e => setModalData({...modalData, description: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-2 border-transparent focus:border-primary/50 outline-none h-24 resize-none" placeholder="تعليمات الواجب..." />
-                              </div>
-
-                              <div className="flex gap-3">
-                                  <div className="flex-1">
-                                      <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">تاريخ التسليم</label>
-                                      <input type="datetime-local" value={modalData.dueDate} onChange={e => setModalData({...modalData, dueDate: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-950 rounded-2xl text-[10px] font-bold border-2 border-transparent focus:border-primary/50 outline-none" />
-                                  </div>
-                                  <div className="w-24">
-                                      <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">الدرجة</label>
-                                      <input type="number" value={modalData.points} onChange={e => setModalData({...modalData, points: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-950 rounded-2xl text-center text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none" placeholder="10" />
-                                  </div>
-                              </div>
-                              
-                              {/* Reuse attachment logic for worksheet/files */}
-                              <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-[2rem] border border-gray-100 dark:border-gray-800">
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-3 uppercase flex items-center justify-end gap-2">
-                                      إرفاق ملفات (اختياري)
-                                      <Paperclip className="w-3 h-3" />
-                                  </label>
-                                  
-                                  {/* Tabs for Attachments */}
-                                  <div className="flex bg-white dark:bg-gray-900 p-1 rounded-xl mb-4 shadow-sm">
-                                      {['file', 'link'].map(t => (
-                                          <button 
-                                            key={t} 
-                                            onClick={() => setAttachmentTab(t as any)} 
-                                            className={`flex-1 py-2 rounded-lg text-[10px] font-black transition-all ${attachmentTab === t ? 'bg-primary text-white shadow-md' : 'text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'}`}
-                                          >
-                                              {t === 'file' ? 'ملف' : 'رابط'}
-                                          </button>
-                                      ))}
-                                  </div>
-                                  
-                                  <div className="flex gap-2 mb-3">
-                                      {attachmentTab === 'file' && (
-                                          <button onClick={() => attachmentInputRef.current?.click()} className="flex-1 py-3 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex items-center justify-center text-gray-400 hover:border-primary hover:text-primary transition-all bg-white dark:bg-gray-900">
-                                              <input type="file" ref={attachmentInputRef} className="hidden" onChange={(e) => handleFileUpload(e, 'attachment')} />
-                                              {uploadingState === 'attachment' ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-                                              <span className="text-[9px] font-bold mr-2">{tempAttachment.url ? 'تم الرفع' : 'اختر ملف'}</span>
-                                          </button>
-                                      )}
-                                      {attachmentTab === 'link' && <input type="text" value={tempAttachment.url} onChange={e => setTempAttachment({...tempAttachment, url: e.target.value})} placeholder="https://..." className="flex-1 p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-left text-xs outline-none focus:border-primary" />}
-                                      
-                                      <button onClick={addAttachment} disabled={!tempAttachment.url} className="bg-gray-900 dark:bg-gray-700 text-white p-3 rounded-xl disabled:opacity-50 shadow-lg active:scale-95 transition-all"><Plus className="w-5 h-5" /></button>
-                                  </div>
-
-                                  <div className="space-y-2">
-                                      {modalData.attachments?.map((att: any, idx: number) => (
-                                          <div key={idx} className="flex justify-between items-center bg-white dark:bg-gray-900 p-2.5 rounded-xl border border-gray-100 dark:border-gray-700">
-                                              <span className="text-[9px] font-bold truncate max-w-[150px] text-gray-600 dark:text-gray-300">{att.name}</span>
-                                              <button onClick={() => removeAttachment(idx)} className="text-red-400 hover:bg-red-50 rounded-lg p-1 transition-colors"><X className="w-3.5 h-3.5" /></button>
-                                          </div>
-                                      ))}
-                                  </div>
-                              </div>
-                          </div>
-                      )}
-
-                      {/* --- Live Stream Form --- */}
-                      {modalType === 'add_live' && (
-                          <div className="space-y-6">
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">عنوان البث المباشر</label>
-                                  <input type="text" value={modalData.title} onChange={e => setModalData({...modalData, title: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-sm font-bold border-2 border-transparent focus:border-primary/50 outline-none" placeholder="عنوان المحاضرة..." />
-                              </div>
-
-                              <div>
-                                  <label className="block text-right text-[10px] font-black text-gray-400 mb-2 uppercase">رابط البث (Google Meet / Zoom)</label>
-                                  <div className="relative">
-                                    <input type="text" value={modalData.streamLink} onChange={e => setModalData({...modalData, streamLink: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-left font-mono text-xs border-2 border-transparent focus:border-primary/50 outline-none pl-10" placeholder="https://..." />
-                                    <LinkIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                  </div>
-                              </div>
-
-                              <div className="bg-red-50 dark:bg-red-900/10 p-5 rounded-[2rem] border border-red-100 dark:border-red-800/30 space-y-4">
-                                  <div className="flex items-center justify-between">
+                                  <div className="flex-1 space-y-3">
                                       <div>
-                                          <span className="block text-[10px] font-black text-red-600 dark:text-red-400 uppercase">وقت البث</span>
-                                          <p className="text-[8px] text-gray-400 font-bold">سيتم إشعار الطلاب قبل الموعد</p>
+                                          <label className="block text-right text-[9px] font-black text-gray-400 mb-1">العنوان</label>
+                                          <input type="text" value={modalData.title || ''} onChange={e => setModalData({...modalData, title: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-950 rounded-xl text-right text-xs font-bold border-none outline-none" placeholder="اكتب العنوان هنا..." />
                                       </div>
-                                      <input type="datetime-local" value={modalData.streamDate} onChange={e => setModalData({...modalData, streamDate: e.target.value})} className="bg-white dark:bg-gray-900 p-2 rounded-xl text-[10px] font-bold outline-none border border-red-200" />
-                                  </div>
-                                  
-                                  <div className="h-px bg-red-200 dark:bg-red-800/50 w-full"></div>
-
-                                  <div className="grid grid-cols-2 gap-3">
-                                      <div className="flex items-center justify-between bg-white dark:bg-gray-900 p-3 rounded-xl shadow-sm">
-                                          <span className="text-[9px] font-bold text-gray-600 dark:text-gray-300">سماح بالصوت</span>
-                                          <input type="checkbox" checked={modalData.allowVoice} onChange={e => setModalData({...modalData, allowVoice: e.target.checked})} className="toggle toggle-error toggle-xs" />
-                                      </div>
-                                      <div className="flex items-center justify-between bg-white dark:bg-gray-900 p-3 rounded-xl shadow-sm">
-                                          <span className="text-[9px] font-bold text-gray-600 dark:text-gray-300">سماح بالدردشة</span>
-                                          <input type="checkbox" checked={modalData.allowChat} onChange={e => setModalData({...modalData, allowChat: e.target.checked})} className="toggle toggle-error toggle-xs" />
-                                      </div>
-                                  </div>
-
-                                  <div className="flex items-center justify-between bg-white dark:bg-gray-900 p-3 rounded-xl shadow-sm border border-transparent hover:border-red-200 transition-colors">
                                       <div>
-                                          <span className="block text-[9px] font-bold text-gray-700 dark:text-gray-200">بث خاص</span>
-                                          <p className="text-[8px] text-gray-400">يتطلب رمز دخول</p>
+                                          <label className="block text-right text-[9px] font-black text-gray-400 mb-1">المعد / المحاضر</label>
+                                          <input type="text" value={modalData.authorName || modalData.instructor || ''} onChange={e => setModalData({...modalData, authorName: e.target.value, instructor: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-950 rounded-xl text-right text-xs font-bold border-none outline-none" placeholder="الاسم الظاهر للطلاب..." />
                                       </div>
-                                      <input type="checkbox" checked={modalData.isPrivate} onChange={e => setModalData({...modalData, isPrivate: e.target.checked})} className="toggle toggle-error toggle-sm" />
                                   </div>
+                              </div>
+
+                              {/* 2. القسم النوعي (يتغير حسب modalType) */}
+                              <div className="bg-white dark:bg-gray-800 p-1 rounded-[2rem] space-y-4">
                                   
-                                  {modalData.isPrivate && (
-                                      <input type="text" placeholder="كلمة المرور (Passcode)" value={modalData.passcode} onChange={e => setModalData({...modalData, passcode: e.target.value})} className="w-full p-3 bg-white dark:bg-gray-900 rounded-xl text-center font-mono text-xs font-bold border border-red-200 outline-none focus:ring-1 focus:ring-red-500" />
+                                  {/* تفاصيل الدروس */}
+                                  {modalType === 'add_lessons' && (
+                                      <div className="space-y-4">
+                                          <textarea value={modalData.description} onChange={e => setModalData({...modalData, description: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-none outline-none h-20 resize-none" placeholder="وصف الدرس..." />
+                                          <div onClick={() => videoInputRef.current?.click()} className="w-full h-20 bg-gray-50 dark:bg-gray-950 rounded-2xl border-2 border-dashed border-gray-200 flex items-center justify-center cursor-pointer hover:border-primary transition-all">
+                                              <input type="file" ref={videoInputRef} className="hidden" accept="video/*" onChange={(e) => handleFileUpload(e, 'video')} />
+                                              {uploadingState === 'video' ? <Loader2 className="w-5 h-5 animate-spin" /> : modalData.videoUrl ? <CheckCircle2 className="w-6 h-6 text-green-500" /> : <Video className="w-6 h-6 text-gray-400" />}
+                                              <span className="text-[10px] font-black text-gray-400 mr-2">{modalData.videoUrl ? 'تم رفع الفيديو' : 'رفع الفيديو التعليمي'}</span>
+                                          </div>
+                                      </div>
                                   )}
+
+                                  {/* تفاصيل البث المباشر */}
+                                  {modalType === 'add_live' && (
+                                      <div className="space-y-4">
+                                          <input type="text" value={modalData.streamLink} onChange={e => setModalData({...modalData, streamLink: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-left font-mono text-[10px] outline-none" placeholder="رابط البث (Meet/Zoom)..." />
+                                          <div className="flex items-center justify-between bg-red-50 dark:bg-red-900/10 p-4 rounded-2xl border border-red-100">
+                                              <span className="text-[10px] font-black text-red-600">موقت البث</span>
+                                              <input type="datetime-local" value={modalData.streamDate} onChange={e => setModalData({...modalData, streamDate: e.target.value})} className="bg-transparent text-[10px] font-bold outline-none" />
+                                          </div>
+                                      </div>
+                                  )}
+
+                                  {/* تفاصيل الملخصات والمستندات والألعاب */}
+                                  {(modalType === 'add_summaries' || modalType === 'add_documents' || modalType === 'add_games') && (
+                                      <div className="space-y-4">
+                                          <textarea value={modalData.description} onChange={e => setModalData({...modalData, description: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-none outline-none h-20 resize-none" placeholder="وصف المحتوى..." />
+                                          <div onClick={() => attachmentInputRef.current?.click()} className="w-full h-20 bg-gray-50 dark:bg-gray-950 rounded-2xl border-2 border-dashed border-gray-200 flex items-center justify-center cursor-pointer hover:border-primary transition-all">
+                                              <input type="file" ref={attachmentInputRef} className="hidden" onChange={(e) => handleFileUpload(e, 'attachment')} />
+                                              {uploadingState === 'attachment' ? <Loader2 className="w-5 h-5 animate-spin" /> : modalData.url ? <CheckCircle2 className="w-6 h-6 text-green-500" /> : <UploadCloud className="w-6 h-6 text-gray-400" />}
+                                              <span className="text-[10px] font-black text-gray-400 mr-2">رفع الملف الأساسي</span>
+                                          </div>
+                                      </div>
+                                  )}
+
+                                  {/* تفاصيل الواجبات */}
+                                  {modalType === 'add_assignments' && (
+                                      <div className="space-y-4">
+                                          <textarea value={modalData.description} onChange={e => setModalData({...modalData, description: e.target.value})} className="w-full p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl text-right text-xs font-bold border-none outline-none h-20 resize-none" placeholder="تعليمات الواجب..." />
+                                          <div className="grid grid-cols-2 gap-3">
+                                              <div className="bg-orange-50 p-3 rounded-2xl border border-orange-100">
+                                                  <label className="block text-right text-[8px] font-black text-orange-400 mb-1 uppercase">تاريخ التسليم</label>
+                                                  <input type="datetime-local" value={modalData.dueDate} onChange={e => setModalData({...modalData, dueDate: e.target.value})} className="w-full bg-transparent text-[9px] font-bold outline-none" />
+                                              </div>
+                                              <div className="bg-gray-50 p-3 rounded-2xl border">
+                                                  <label className="block text-right text-[8px] font-black text-gray-400 mb-1 uppercase">الدرجة</label>
+                                                  <input type="number" value={modalData.points || 10} onChange={e => setModalData({...modalData, points: e.target.value})} className="w-full bg-transparent text-center font-black text-primary outline-none" />
+                                              </div>
+                                          </div>
+                                      </div>
+                                  )}
+                              </div>
+
+                              {/* 3. تذييل الخيارات المتقدمة المشترك (إزالة التكرار) */}
+                              <div className="pt-4 border-t border-gray-100 dark:border-gray-800 space-y-4">
+                                  <div className="space-y-1">
+                                      <label className="block text-right text-[8px] font-black text-gray-400 uppercase mr-2">خيار الظهور</label>
+                                      <div className="grid grid-cols-2 gap-2">
+                                          {[
+                                              { id: 'public', label: 'للعامة', icon: Eye, color: 'text-green-500' },
+                                              { id: 'admins', label: 'للمشرفين', icon: ShieldCheck, color: 'text-blue-500' },
+                                              { id: 'hidden', label: 'مخفي', icon: Lock, color: 'text-red-500' },
+                                              { id: 'soon', label: 'قريبا', icon: Clock, color: 'text-orange-500' }
+                                          ].map((opt) => (
+                                              <button
+                                                  key={opt.id}
+                                                  onClick={() => setModalData({ ...modalData, visibility: opt.id })}
+                                                  className={`flex items-center justify-between p-3 rounded-xl border-2 transition-all ${
+                                                      (modalData.visibility || 'public') === opt.id 
+                                                      ? 'border-primary bg-primary/5' 
+                                                      : 'border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950'
+                                                  }`}
+                                              >
+                                                  <opt.icon className={`w-4 h-4 ${opt.color}`} />
+                                                  <span className="text-[10px] font-black">{opt.label}</span>
+                                              </button>
+                                          ))}
+                                      </div>
+                                  </div>
+
+                                  <div className="space-y-1">
+                                      <label className="block text-right text-[8px] font-black text-gray-400 uppercase mr-2">مستوى الصعوبة</label>
+                                      <select value={modalData.difficulty || 'medium'} onChange={e => setModalData({...modalData, difficulty: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-gray-950 rounded-xl text-right text-[10px] font-black border-none outline-none">
+                                          <option value="easy">سهل</option>
+                                          <option value="medium">متوسط</option>
+                                          <option value="hard">تحدي</option>
+                                      </select>
+                                  </div>
+
+                                  <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-950 rounded-[1.5rem] border border-gray-100">
+                                      <div className="flex items-center gap-3">
+                                          <input type="checkbox" checked={modalData.isFeatured || false} onChange={e => setModalData({...modalData, isFeatured: e.target.checked})} className="toggle toggle-primary toggle-sm" />
+                                          <span className="text-[10px] font-black text-gray-600">تثبيت في المقدمة</span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                          <span className="text-[10px] font-black text-yellow-600">النجوم:</span>
+                                          <input type="number" value={modalData.rewardStars || 5} onChange={e => setModalData({...modalData, rewardStars: parseInt(e.target.value)})} className="w-10 bg-white dark:bg-gray-900 text-center font-black text-yellow-600 rounded-lg py-1 border" />
+                                      </div>
+                                  </div>
                               </div>
                           </div>
                       )}

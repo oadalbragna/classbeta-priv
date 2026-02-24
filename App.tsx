@@ -45,6 +45,18 @@ import DataEndpointPage from './components/DataEndpointPage';
 import BanNotice from './components/BanNotice';
 import UniversitySelector from './components/UniversitySelector';
 import AddUniversityPage from './components/AddUniversityPage';
+import AddPrivateSchoolPage from './components/AddPrivateSchoolPage';
+import PrivateSchoolNavigator from './components/PrivateSchoolNavigator';
+import PrivateSchoolDashboard from './components/PrivateSchoolDashboard';
+import PrivateSchoolAttendancePage from './components/PrivateSchoolAttendancePage';
+import PrivateSchoolResultsPage from './components/PrivateSchoolResultsPage';
+import PrivateSchoolLiveSetup from './components/PrivateSchoolLiveSetup';
+import PrivateSchoolLiveView from './components/PrivateSchoolLiveView';
+import PrivateSchoolExamSetup from './components/PrivateSchoolExamSetup';
+import PrivateSchoolExamView from './components/PrivateSchoolExamView';
+import PrivateSchoolSummaryCenter from './components/PrivateSchoolSummaryCenter';
+import PrivateSchoolSummaryUpload from './components/PrivateSchoolSummaryUpload';
+import TeacherRatingPage from './components/TeacherRatingPage';
 import StaffManagementPage from './components/StaffManagementPage';
 import ClassroomManagementPage from './components/ClassroomManagementPage';
 import CourseContentManager from './components/CourseContentManager';
@@ -57,6 +69,8 @@ import UniversityStudentDashboard from './components/UniversityStudentDashboard'
 import PrimaryDashboard from './components/PrimaryDashboard';
 import EducationalGamesPage from './components/EducationalGamesPage';
 import PrimaryAdminDashboard from './components/PrimaryAdminDashboard';
+import IntermediateAdminDashboard from './components/IntermediateAdminDashboard';
+import SecondaryAdminDashboard from './components/SecondaryAdminDashboard';
 import RewardsStorePage from './components/RewardsStorePage';
 import LearnerDashboard from './components/LearnerDashboard'; 
 import UniversityAdminDashboard from './components/UniversityAdminDashboard'; 
@@ -66,9 +80,143 @@ import FileGateway from './components/FileGateway';
 import AppHistoryPage from './components/AppHistoryPage'; 
 import DataManagerPage from './components/DataManagerPage';
 import LearnerAdminDashboard from './components/LearnerAdminDashboard';
+import UniversityControlPanel from './components/UniversityControlPanel';
+import SystemSettingsPage from './components/SystemSettingsPage';
+import UniDashboardAdmin from './components/UniDashboardAdmin';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { db, ref, onValue, set, serverTimestamp, get, update, query, orderByChild, equalTo } from './firebase'; 
-import { Terminal, X, Trash2, RefreshCcw, Loader2 } from 'lucide-react';
+import { Terminal, X, Trash2, RefreshCcw, Loader2, Power, GraduationCap, LogOut, ShieldCheck, ArrowRight } from 'lucide-react';
+
+const AnimatedDigit: React.FC<{ value: string }> = ({ value }) => {
+  return (
+    <div className="relative h-10 overflow-hidden flex flex-col items-center w-5">
+      <div 
+        className="transition-transform duration-500 ease-out flex flex-col items-center"
+        style={{ transform: `translateY(-${parseInt(value) * 10}%)` }}
+      >
+        {[0,1,2,3,4,5,6,7,8,9].map(num => (
+          <span key={num} className="h-10 flex items-center justify-center text-2xl font-black text-gray-800 dark:text-white tabular-nums">
+            {num}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const MaintenanceCountdown: React.FC<{ endTime: any; branding: any; serverTimeOffset: number }> = ({ endTime, branding, serverTimeOffset }) => {
+  const [timeLeft, setTimeLeft] = useState<{ mo: number; w: number; d: number; h: number; m: number; s: number } | null>(null);
+  const [isJumping, setIsJumping] = useState(false);
+
+  useEffect(() => {
+    const calculate = () => {
+      const target = typeof endTime === 'number' ? endTime : new Date(endTime).getTime();
+      const now = Date.now() + serverTimeOffset;
+      const diff = target - now;
+
+      if (diff <= 0) {
+        setTimeLeft({ mo: 0, w: 0, d: 0, h: 0, m: 0, s: 0 });
+        return false;
+      } else {
+        const s = 1000;
+        const m = s * 60;
+        const h = m * 60;
+        const d = h * 24;
+        const w = d * 7;
+        const mo = d * 30.44;
+
+        setTimeLeft({
+          mo: Math.floor(diff / mo),
+          w: Math.floor((diff % mo) / w),
+          d: Math.floor((diff % w) / d),
+          h: Math.floor((diff % d) / h),
+          m: Math.floor((diff % h) / m),
+          s: Math.floor((diff % m) / s)
+        });
+        return true;
+      }
+    };
+
+    calculate();
+    const timer = setInterval(() => {
+      if (!calculate()) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [endTime]);
+
+  // Sync Jump Animation with seconds
+  useEffect(() => {
+    if (timeLeft?.s !== undefined) {
+      setIsJumping(true);
+      const timeout = setTimeout(() => setIsJumping(false), 600);
+      return () => clearTimeout(timeout);
+    }
+  }, [timeLeft?.s]);
+
+  if (!timeLeft) return null;
+
+  const Block = ({ val, label, hasLogo }: { val: number; label: string; hasLogo?: boolean }) => {
+    const strVal = val.toString().padStart(2, '0');
+    return (
+      <div className="flex flex-col items-center group relative">
+         {hasLogo && (
+            <div className={`absolute -top-14 transition-all duration-500 ease-in-out z-20 ${isJumping ? 'translate-y-6 scale-125 brightness-110' : '-translate-y-2 scale-100'}`}>
+               <div className="relative">
+                  <img src={branding.ICON} className="w-10 h-10 object-contain drop-shadow-2xl" alt="ClassEdu" />
+                  <div className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-1 bg-black/10 rounded-full blur-sm transition-opacity ${isJumping ? 'opacity-100' : 'opacity-0'}`}></div>
+               </div>
+            </div>
+         )}
+         
+         <div className="w-16 h-20 bg-white dark:bg-gray-900 rounded-[1.5rem] shadow-2xl border border-gray-100 dark:border-gray-800 flex items-center justify-center relative overflow-hidden transition-all duration-300 group-hover:scale-105 group-hover:border-primary/30">
+            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-primary/5 to-primary/10 opacity-50"></div>
+            <div className="absolute top-1/2 left-0 w-full h-[1px] bg-gray-100 dark:bg-gray-800 z-0"></div>
+            <div className="flex items-center relative z-10">
+               <AnimatedDigit value={strVal[0]} />
+               <AnimatedDigit value={strVal[1]} />
+            </div>
+            <div className={`absolute -top-1 -right-1 w-3 h-3 bg-primary/20 rounded-full ${hasLogo && isJumping ? 'animate-ping' : ''}`}></div>
+         </div>
+         <span className="text-[8px] font-black text-gray-400 dark:text-gray-500 mt-3 uppercase tracking-widest">{label}</span>
+      </div>
+    );
+  };
+
+  const Separator = () => (
+    <div className="text-primary font-black animate-pulse self-start mt-6 text-lg">:</div>
+  );
+
+  return (
+    <div className="mt-12 space-y-8 animate-scale-in">
+       <div className="flex flex-row items-center justify-center gap-3" dir="ltr">
+          {/* Order: Months (Left) -> Weeks -> Days -> Hours -> Minutes -> Seconds (Right) */}
+          {timeLeft.mo > 0 && (
+            <>
+              <Block val={timeLeft.mo} label="شهر" />
+              <Separator />
+            </>
+          )}
+          {(timeLeft.w > 0 || timeLeft.mo > 0) && (
+            <>
+              <Block val={timeLeft.w} label="أسبوع" />
+              <Separator />
+            </>
+          )}
+          <Block val={timeLeft.d} label="يوم" />
+          <Separator />
+          <Block val={timeLeft.h} label="ساعة" />
+          <Separator />
+          <Block val={timeLeft.m} label="دقيقة" />
+          <Separator />
+          <Block val={timeLeft.s} label="ثانية" hasLogo />
+       </div>
+       <div className="bg-primary/10 px-8 py-3 rounded-full border border-primary/20 inline-flex items-center gap-3 animate-pulse shadow-inner">
+          <div className="w-2.5 h-2.5 bg-primary rounded-full animate-ping"></div>
+          <p className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">العودة قريباً إلى {branding.NAME}</p>
+       </div>
+    </div>
+  );
+};
 
 const DebugMonitor = () => {
   const [logs, setLogs] = useState<any[]>([]);
@@ -128,6 +276,7 @@ const AppContent: React.FC = () => {
   const [isInitializing, setIsInitializing] = useState(true); 
   const [activeTab, setActiveTab] = useState<string>('home');
   const [subPage, setSubPage] = useState<string | null>(null);
+  const [activeLiveSession, setActiveLiveSession] = useState<any | null>(null);
   const [banInfo, setBanInfo] = useState<{ type: string; expiry: string } | null>(null);
   const [currentUserData, setCurrentUserData] = useState<any>(null);
   const [viewingProfileData, setViewingProfileData] = useState<any>(null);
@@ -135,6 +284,122 @@ const AppContent: React.FC = () => {
   const [activeChatId, setActiveChatId] = useState<string | null>(null); 
   const [isBottomNavVisible, setIsBottomNavVisible] = useState(true);
   const [forceTeacherEntry, setForceTeacherEntry] = useState(false);
+  const [systemSettings, setSystemSettings] = useState<any>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [userCollegeBranding, setUserCollegeBranding] = useState<{logo?: string, name?: string} | null>(null);
+  const [userSchoolBranding, setUserSchoolBranding] = useState<{logo?: string, primaryColor?: string, name?: string} | null>(null);
+  const [showStaffLogin, setShowStaffLogin] = useState(false);
+  const [serverTimeOffset, setServerTimeOffset] = useState(0);
+  const [showPageTracer, setShowPageTracer] = useState(localStorage.getItem('dev_page_tracer') === 'true');
+  const [tracerFocus, setTracerFocus] = useState(false);
+
+  // Sync tracer setting
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setShowPageTracer(localStorage.getItem('dev_page_tracer') === 'true');
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  useEffect(() => {
+    const offsetRef = ref(db, ".info/serverTimeOffset");
+    onValue(offsetRef, (snap) => {
+      setServerTimeOffset(snap.val() || 0);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isLoggedIn && currentUserData) {
+      const uId = currentUserData?.university_data?.university_id || currentUserData?.tetcher?.university_data?.university_id;
+      const cId = currentUserData?.university_data?.college_id || currentUserData?.tetcher?.university_data?.college_id;
+      
+      if (uId && cId) {
+        const collegeRef = ref(db, `univ/universities_list/${uId}/colleges/${cId}`);
+        get(collegeRef).then(snap => {
+          if (snap.exists()) {
+            setUserCollegeBranding({
+              logo: snap.val().college_logo,
+              name: snap.val().name_college
+            });
+          }
+        }).catch(err => console.error("College Branding Fetch Error", err));
+      } else if (currentUserData.account_type === 'private_school') {
+          const sId = currentUserData.private_school_data?.school_id || currentUserData.tetcher?.private_school_data?.school_id;
+          if (sId) {
+              get(ref(db, `priv_sch/list/${sId}`)).then(snap => {
+                  if (snap.exists()) {
+                      const data = snap.val();
+                      setUserSchoolBranding({
+                          logo: data.logo || '',
+                          primaryColor: data.primary_color || '',
+                          name: data.name
+                      });
+                  }
+              });
+          }
+      } else {
+        setUserCollegeBranding(null);
+        setUserSchoolBranding(null);
+      }
+    } else {
+      setUserCollegeBranding(null);
+      setUserSchoolBranding(null);
+    }
+  }, [isLoggedIn, currentUserData]);
+
+  useEffect(() => {
+    const settingsRef = ref(db, 'system/settings');
+    const unsubscribe = onValue(settingsRef, (snapshot) => {
+      if (snapshot.exists()) {
+        setSystemSettings(snapshot.val());
+      }
+      setSettingsLoaded(true);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Professional Branding Logic Flow
+  const getActiveBranding = () => {
+    const dbBranding = systemSettings?.branding || {};
+    const localIcons = {
+      banner: "/icons/banner.png",
+      icon: "/icons/icon.png",
+      topIcon: "/icons/top-icon.png"
+    };
+
+    const baseBranding = {
+      BANNER: dbBranding.officialBanner || localIcons.banner,
+      NAME: systemSettings?.appName || "ClassEdu",
+      ICON: dbBranding.iconTransparent || localIcons.icon,
+      ICON_WHITE: dbBranding.iconWhite || localIcons.topIcon,
+      TEXT_LOGO: dbBranding.textLogo || localIcons.banner,
+      PRIMARY_COLOR: systemSettings?.primaryColor || "#0F7143"
+    };
+
+    const isUniversity = currentUserData?.account_type === 'university';
+    const isPrivateSchool = currentUserData?.account_type === 'private_school';
+    
+    return {
+      ...baseBranding,
+      isUniversityMode: isUniversity,
+      isPrivateSchoolMode: isPrivateSchool,
+      // Partnership Logic: Secondary logo can be uni or school
+      secondaryLogo: isUniversity ? (currentUserData?.college_logo || currentUserData?.uni_logo) : (isPrivateSchool ? userSchoolBranding?.logo : null),
+      universityName: isUniversity ? (currentUserData?.university_name) : (isPrivateSchool ? userSchoolBranding?.name : null),
+      partnershipMode: isUniversity || isPrivateSchool,
+      PRIMARY_COLOR: (isPrivateSchool && userSchoolBranding?.primaryColor) ? userSchoolBranding.primaryColor : baseBranding.PRIMARY_COLOR
+    };
+  };
+
+  const BRAND = getActiveBranding();
+
+  useEffect(() => {
+    if (BRAND.NAME) {
+      document.title = BRAND.NAME;
+    }
+  }, [BRAND.NAME]);
 
   useEffect(() => {
     const handleProfileRoute = async () => {
@@ -189,7 +454,7 @@ const AppContent: React.FC = () => {
             const { uid } = JSON.parse(localSession);
             userUnsubscribe = onValue(ref(db, `users/profiles/${uid}`), (snapshot) => {
                 if (snapshot.exists()) {
-                   const userData = snapshot.val();
+                   const userData = { ...snapshot.val(), user_id: uid };
                    if (userData.is_user_ban === "true") {
                       setBanInfo({ type: userData.is_user_ban_type, expiry: userData.is_user_ban_exp });
                       setIsLoggedIn(false);
@@ -223,8 +488,6 @@ const AppContent: React.FC = () => {
         if (userUnsubscribe) userUnsubscribe();
     };
   }, []);
-
-  const BRAND = { BANNER: "https://i.ibb.co/TxDkzjFk/banner.png" };
 
   const handleLogin = (userData: any) => {
     setIsLoggedIn(true);
@@ -268,11 +531,11 @@ const AppContent: React.FC = () => {
       'assignment', 'certificate', 'course-details', 'schedule-live-class',
       'create-group', 'public-profile', 'checkout', 'help-center', 'my-courses',
       'create-story', 'story-viewer', 'data-endpoint',
-      'university-selector', 'add-university', 'staff-management', 'classroom-management', 
+      'university-selector', 'add-university', 'add-private-school', 'private-school-navigator', 'private-school-dashboard', 'private-school-attendance', 'private-school-results', 'private-school-live-setup', 'private-school-live-view', 'private-school-exam-setup', 'private-school-exam-view', 'private-school-summaries', 'private-school-summary-upload', 'teacher-rating', 'staff-management', 'classroom-management', 
       'course-content-manager', 'teacher-course-manager', 'admin-menu', 'rewards-store',
       'intermediate-dashboard', 'secondary-dashboard', 'uni-student-dashboard',
-      'primary-dashboard', 'edu-games', 'primary-admin', 'university-admin', 'admin-logs', 'learner-dashboard',
-      'telegram-bridge', 'file-gateway', 'app-history', 'data-manager', 'learner-admin'
+      'primary-dashboard', 'edu-games', 'primary-admin', 'intermediate-admin', 'secondary-admin', 'university-admin', 'university-control-panel', 'admin-logs', 'learner-dashboard',
+      'telegram-bridge', 'file-gateway', 'app-history', 'data-manager', 'learner-admin', 'system-settings', 'UniDashboardAdmin'
     ].includes(page)) {
       setSubPage(page);
     } else {
@@ -299,7 +562,7 @@ const AppContent: React.FC = () => {
         return <TeacherWaitingPage userData={currentUserData} onEnterDashboard={() => setForceTeacherEntry(true)} />;
     }
 
-    if (subPage === 'notifications') return <NotificationsPage onBack={() => setSubPage(null)} />;
+    if (subPage === 'notifications') return <NotificationsPage onBack={() => setSubPage(null)} userData={currentUserData} />;
     if (subPage === 'wallet') return <WalletPage onBack={() => setSubPage(null)} />;
     if (subPage === 'live-class') return <LiveClassPage onLeave={() => setSubPage(null)} />;
     if (subPage === 'lecture-view') return <LectureViewPage onBack={() => setSubPage(null)} userData={currentUserData} lessonData={viewingData} />;
@@ -320,7 +583,7 @@ const AppContent: React.FC = () => {
     if (subPage === 'student-management') return <StudentManagementPage onBack={() => setSubPage(null)} onNavigateToChat={() => handleNavigation('chat')} />;
     if (subPage === 'course-market') return <CourseMarketPage onBack={() => setSubPage(null)} onNavigateToCourse={() => setSubPage('course-details')} />;
     if (subPage === 'course-details') return <CourseDetailsPage onBack={() => setSubPage('course-market')} onEnroll={() => setSubPage('course-syllabus')} onNavigateToCheckout={() => setSubPage('checkout')} />;
-    if (subPage === 'owner-dashboard') return <OwnerDashboard onBack={() => setSubPage(null)} />;
+    if (subPage === 'owner-dashboard') return <OwnerDashboard onBack={() => setSubPage(null)} onNavigate={handleNavigation} />;
     if (subPage === 'teacher-dashboard') return <TeacherDashboard onNavigate={handleNavigation} onBack={() => setSubPage(null)} userData={currentUserData} />;
     if (subPage === 'admin-dashboard') return <AdminDashboard onNavigate={handleNavigation} onBack={() => setSubPage(null)} />;
     if (subPage === 'university-dashboard') return <UniversityDashboard onBack={() => setSubPage(null)} userData={currentUserData} />;
@@ -345,15 +608,31 @@ const AppContent: React.FC = () => {
     if (subPage === 'data-endpoint') return <DataEndpointPage onBack={() => setSubPage(null)} />;
     if (subPage === 'schedule-live-class') return <ScheduleLiveClassPage onBack={() => setSubPage(null)} />;
     if (subPage === 'university-selector') return <div className="bg-white dark:bg-gray-900 min-h-screen p-4 pt-10"><UniversitySelector onBack={() => setSubPage(null)} onComplete={() => {}} /></div>;
+    if (subPage === 'private-school-navigator') return <PrivateSchoolNavigator onBack={() => setSubPage(null)} onNavigate={handleNavigation} userData={currentUserData} />;
     if (subPage === 'add-university') return <AddUniversityPage onBack={() => setSubPage(null)} currentUser={currentUserData} />;
+    if (subPage === 'add-private-school') return <AddPrivateSchoolPage onBack={() => setSubPage(null)} currentUser={currentUserData} />;
+    if (subPage === 'private-school-dashboard') return <PrivateSchoolDashboard onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'private-school-attendance') return <PrivateSchoolAttendancePage onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'private-school-results') return <PrivateSchoolResultsPage onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'private-school-live-setup') return <PrivateSchoolLiveSetup onBack={() => setSubPage(null)} userData={currentUserData} onStartLive={(data) => { setActiveLiveSession(data); setSubPage('private-school-live-view'); }} />;
+    if (subPage === 'private-school-live-view') return <PrivateSchoolLiveView liveData={activeLiveSession} userData={currentUserData} onEnd={() => { setActiveLiveSession(null); setSubPage(null); }} />;
+    if (subPage === 'private-school-exam-setup') return <PrivateSchoolExamSetup onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'private-school-exam-view') return <PrivateSchoolExamView examData={viewingData} userData={currentUserData} onComplete={() => setSubPage(null)} />;
+    if (subPage === 'private-school-summaries') return <PrivateSchoolSummaryCenter onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'private-school-summary-upload') return <PrivateSchoolSummaryUpload onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'teacher-rating') return <TeacherRatingPage onBack={() => setSubPage(null)} userData={currentUserData} />;
     if (subPage === 'rewards-store') return <RewardsStorePage onBack={() => setSubPage(null)} userData={currentUserData} />;
     if (subPage === 'intermediate-dashboard') return <IntermediateDashboard onNavigate={handleNavigation} userData={viewingData || currentUserData} />;
     if (subPage === 'secondary-dashboard') return <SecondaryDashboard onNavigate={handleNavigation} userData={viewingData || currentUserData} />;
     if (subPage === 'uni-student-dashboard') return <UniversityStudentDashboard onNavigate={handleNavigation} userData={viewingData || currentUserData} />;
+    if (subPage === 'results') return <UniversityResultPage onBack={() => setSubPage(null)} userData={currentUserData} params={viewingData} />;
     if (subPage === 'primary-dashboard') return <PrimaryDashboard onNavigate={handleNavigation} userData={viewingData || currentUserData} />;
     if (subPage === 'learner-dashboard') return <LearnerDashboard onNavigate={handleNavigation} userData={viewingData || currentUserData} />;
     if (subPage === 'primary-admin') return <PrimaryAdminDashboard onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'intermediate-admin') return <IntermediateAdminDashboard onBack={() => setSubPage(null)} userData={currentUserData} />;
+    if (subPage === 'secondary-admin') return <SecondaryAdminDashboard onBack={() => setSubPage(null)} userData={currentUserData} />;
     if (subPage === 'university-admin') return <UniversityAdminDashboard onBack={() => setSubPage(null)} userData={currentUserData} />; 
+    if (subPage === 'university-control-panel') return <UniversityControlPanel onBack={() => setSubPage(null)} onNavigate={handleNavigation} />;
     if (subPage === 'learner-admin') return <LearnerAdminDashboard onBack={() => setSubPage(null)} userData={currentUserData} />;
     if (subPage === 'admin-logs') return <AdminLogsPage onBack={() => setSubPage(null)} />; 
     if (subPage === 'edu-games') return <EducationalGamesPage onBack={() => setSubPage(null)} />;
@@ -361,73 +640,243 @@ const AppContent: React.FC = () => {
     if (subPage === 'file-gateway') return <FileGateway onBack={() => { setSubPage(null); window.history.pushState({}, '', '/'); }} fileShortId={viewingData} />;
     if (subPage === 'app-history') return <AppHistoryPage onBack={() => setSubPage(null)} />;
     if (subPage === 'data-manager') return <DataManagerPage onBack={() => setSubPage(null)} />;
+    if (subPage === 'system-settings') return <SystemSettingsPage onBack={() => setSubPage(null)} />;
+    if (subPage === 'UniDashboardAdmin') return <UniDashboardAdmin onBack={() => setSubPage(null)} userData={currentUserData} />;
 
     switch (activeTab) {
       case 'home': 
         if (currentUserData?.account_type === 'personal') {
             return <LearnerDashboard onNavigate={handleNavigation} userData={currentUserData} />;
         }
-        return <HomePage onNavigate={handleNavigation} accountType={selectedAccountType} userData={currentUserData} />;
+        return <HomePage onNavigate={handleNavigation} accountType={selectedAccountType} userData={currentUserData} branding={{
+            ...BRAND,
+            ICON_WHITE: systemSettings?.branding?.iconWhite,
+            LOGO_ONLY: systemSettings?.branding?.textLogo
+        }} />;
       case 'chat': return <ChatPage onNavigate={handleNavigation} onToggleNav={setIsBottomNavVisible} initialChatId={activeChatId} userData={currentUserData} />;
       case 'docs': return <DocumentsPage onNavigate={handleNavigation} />;
       case 'saved': return <EntertainmentPage onNavigate={handleNavigation} userData={currentUserData} />;
       case 'calendar': return <SchedulePage onNavigate={handleNavigation} userData={currentUserData} />;
       case 'profile': return <ProfileDashboard onNavigate={handleNavigation} userData={currentUserData} />;
-      default: return <HomePage onNavigate={handleNavigation} accountType={selectedAccountType} userData={currentUserData} />;
+      default: return <HomePage onNavigate={handleNavigation} accountType={selectedAccountType} userData={currentUserData} branding={{
+            ...BRAND,
+            ICON_WHITE: systemSettings?.branding?.iconWhite,
+            LOGO_ONLY: systemSettings?.branding?.textLogo
+        }} />;
     }
   };
 
-  if (isInitializing) {
+  if (isInitializing || !settingsLoaded) {
     return (
       <div className="min-h-screen bg-white dark:bg-gray-950 flex flex-col items-center justify-center">
          <div className="mb-8 w-48 h-24 flex items-center justify-center">
-            <img src={BRAND.BANNER} alt="ClassEdu" className="w-full h-full object-contain animate-pulse" />
+            <img src={BRAND.BANNER} alt={BRAND.NAME} className="w-full h-full object-contain animate-pulse" />
          </div>
          <Loader2 className="w-10 h-10 text-primary animate-spin" />
       </div>
     );
   }
 
+  const renderMaintenancePage = () => {
+    // Priority: Fetched College Branding > Logged in College > Logged in University > Selected Account Type (generic cap) > Platform Banner
+    const isUniMode = currentUserData?.account_type === 'university' || selectedAccountType === AccountType.UNIVERSITY;
+    const maintenanceLogo = userCollegeBranding?.logo || currentUserData?.college_logo || currentUserData?.uni_logo || BRAND.BANNER;
+    const isUniBranding = !!(userCollegeBranding?.logo || currentUserData?.college_logo || currentUserData?.uni_logo);
+
+    return (
+        <div className="min-h-screen bg-white dark:bg-gray-950 flex flex-col items-center justify-center p-8 text-center animate-fade-in relative">
+            
+            {/* Global Actions Bar for Maintenance Page */}
+            <div className="absolute top-6 right-6 left-6 flex justify-between items-center z-50">
+               <div className="flex items-center gap-2 bg-gray-50 dark:bg-gray-900 px-3 py-1.5 rounded-full border border-gray-100 dark:border-gray-800 shadow-sm text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                  <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+                  <span>Maintenance</span>
+               </div>
+               
+               <div className="flex gap-2">
+                  {!isLoggedIn && (
+                    <button 
+                      onClick={() => setShowStaffLogin(true)}
+                      className="bg-primary text-white p-3 rounded-2xl transition-all active:scale-95 shadow-xl flex items-center gap-2 group border-none outline-none"
+                    >
+                      <ShieldCheck className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                      <span className="text-[10px] font-black uppercase tracking-wider">دخول المسؤولين</span>
+                    </button>
+                  )}
+                  {isLoggedIn && (
+                    <button 
+                      onClick={() => { localStorage.removeItem('classedu_user'); setIsLoggedIn(false); setCurrentUserData(null); setShowStaffLogin(false); }}
+                      className="bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 hover:text-red-500 p-2.5 rounded-xl transition-all active:scale-90 border border-gray-100 dark:border-gray-800 shadow-xl flex items-center gap-2"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span className="text-[10px] font-black">تسجيل الخروج</span>
+                    </button>
+                  )}
+               </div>
+            </div>
+
+            <div className="mb-10 w-48 h-24 flex items-center justify-center shrink-0 relative">
+                 {isUniMode && !isUniBranding ? (
+                    <div className="w-24 h-24 bg-primary/10 rounded-[2.5rem] flex items-center justify-center shadow-xl border border-primary/20">
+                        <GraduationCap className="w-12 h-12 text-primary" />
+                    </div>
+                 ) : (
+                    <img src={maintenanceLogo} alt={BRAND.NAME} className="w-full h-full object-contain" />
+                 )}
+                 
+                 {/* Professional Partnership Badge */}
+                 {isUniBranding && (
+                    <div className="absolute -bottom-2 -right-2 w-10 h-10 bg-white dark:bg-gray-800 rounded-full p-1.5 shadow-2xl border border-gray-100 dark:border-gray-700 animate-bounce">
+                        <img src={BRAND.ICON} alt="ClassEdu" className="w-full h-full object-contain" />
+                    </div>
+                 )}
+            </div>
+            <div className="w-20 h-20 bg-red-50 dark:bg-red-900/20 text-red-500 rounded-full flex items-center justify-center mb-6">
+                <Power className="w-10 h-10" />
+            </div>
+            <h1 className="text-xl font-black text-gray-800 dark:text-white mb-4">وضع الصيانة</h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-8 leading-relaxed max-w-xs mx-auto">
+                {systemSettings.maintenanceMessage || "النظام في وضع الصيانة حالياً. سنعود قريباً."}
+            </p>
+            {systemSettings.maintenanceEndTime && (
+                <MaintenanceCountdown endTime={systemSettings.maintenanceEndTime} branding={BRAND} serverTimeOffset={serverTimeOffset} />
+            )}
+        </div>
+    );
+  };
+
   const showBottomNav = isLoggedIn && !subPage && isBottomNavVisible && checkTeacherStatus() !== 'waiting';
+  const isUserAdmin = ['admin', 'owner'].includes(currentUserData?.is_type) || 
+                      ['dean', 'vice_dean', 'registrar'].includes(currentUserData?.admin_role);
+  
+  // Logic: Show maintenance if mode is ON, and user is NOT an admin, 
+  // UNLESS we are specifically showing the staff login form to a logged-out user.
+  const showMaintenance = systemSettings?.maintenanceMode && !isUserAdmin && !(showStaffLogin && !isLoggedIn);
 
   return (
-    <div className="min-h-screen bg-surface dark:bg-gray-950 font-sans flex justify-center items-start transition-colors duration-300">
+    <div className="min-h-screen bg-surface dark:bg-gray-950 font-sans flex justify-center items-start transition-colors duration-300" style={{ '--primary-color': BRAND.PRIMARY_COLOR } as any}>
       <DebugMonitor />
       <div className="w-full md:max-w-md bg-white dark:bg-gray-900 min-h-screen shadow-2xl relative flex flex-col overflow-hidden transition-colors duration-300">
-        <div className={`flex-1 relative overflow-y-auto no-scrollbar scroll-smooth ${showBottomNav ? 'pb-20' : 'pb-0'}`}>
-          {(isLoggedIn) ? renderContent() : (
-            <div className="h-full flex flex-col justify-center py-10 px-6 bg-white dark:bg-gray-900">
-                {mode === 'register' && registrationStep === 'form' ? (
-                  <div className="pb-10">
-                      <RegisterForm onBack={handleBackToTypeSelection} onSubmit={handleRegistrationSubmit} accountType={selectedAccountType} inviter={inviterData} />
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center animate-fade-in w-full">
-                      <div className="mb-10 w-48 h-24 flex items-center justify-center shrink-0">
-                           <img src={BRAND.BANNER} alt="ClassEdu" className="w-full h-full object-contain" />
-                      </div>
-                      <div className="w-full">
-                        <div className="flex bg-surface dark:bg-gray-800 p-1.5 rounded-2xl mb-8 border border-gray-100 dark:border-gray-700">
-                          <button onClick={() => setMode('login')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'login' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>تسجيل الدخول</button>
-                          <button onClick={() => setMode('register')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'register' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>إنشاء حساب</button>
-                        </div>
-                        {mode === 'register' ? <AccountSelector selectedType={selectedAccountType} onSelect={handleAccountTypeSelect} /> : <LoginForm onLogin={handleLogin} onRegisterClick={() => setMode('register')} onBanDetected={setBanInfo} />}
-                      </div>
-                  </div>
-                )}
+        
+        {/* Global Professional Maintenance Bar for Admins */}
+        {systemSettings?.maintenanceMode && isUserAdmin && (
+          <div className="bg-red-600 text-white text-[10px] font-black py-2 px-4 sticky top-0 z-[100] flex items-center justify-between gap-2 shadow-2xl animate-fade-in border-b border-white/10">
+            <div className="flex items-center gap-2.5">
+              <div className="relative">
+                <Power className="w-3.5 h-3.5" />
+                <div className="absolute inset-0 bg-white rounded-full animate-ping opacity-20"></div>
+              </div>
+              <span className="tracking-tight text-white">نظام الصيانة نشط حالياً (للمسؤولين فقط)</span>
             </div>
+            <button 
+              onClick={() => { localStorage.removeItem('classedu_user'); setIsLoggedIn(false); setCurrentUserData(null); }}
+              className="bg-white text-red-600 hover:bg-gray-100 px-3 py-1 rounded-full flex items-center gap-1.5 transition-all active:scale-95 font-black shadow-sm"
+            >
+              <LogOut className="w-3 h-3" />
+              <span>تسجيل الخروج</span>
+            </button>
+          </div>
+        )}
+
+        <div className={`flex-1 relative overflow-y-auto no-scrollbar scroll-smooth ${showBottomNav ? 'pb-20' : 'pb-0'}`}>
+          {showMaintenance ? renderMaintenancePage() : (
+            (isLoggedIn) ? renderContent() : (
+              <div className="h-full flex flex-col justify-center py-10 px-6 bg-white dark:bg-gray-900 relative">
+                  {showStaffLogin && systemSettings?.maintenanceMode && (
+                    <div className="absolute top-6 left-6 z-50">
+                      <button 
+                        onClick={() => setShowStaffLogin(false)}
+                        className="p-2 bg-gray-50 dark:bg-gray-800 rounded-xl text-gray-400 hover:text-primary transition-all"
+                      >
+                        <ArrowRight className="w-5 h-5 rotate-180" />
+                      </button>
+                    </div>
+                  )}
+                  {mode === 'register' && registrationStep === 'form' ? (
+                    <div className="pb-10">
+                        <RegisterForm onBack={() => { setRegistrationStep('type-selection'); setInviterData(undefined); }} onSubmit={handleRegistrationSubmit} accountType={selectedAccountType} inviter={inviterData} />
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center animate-fade-in w-full">
+                        <div className="mb-10 w-48 h-24 flex items-center justify-center shrink-0">
+                             <img src={BRAND.BANNER} alt={BRAND.NAME} className="w-full h-full object-contain" />
+                        </div>
+                        <div className="w-full">
+                          <div className="flex bg-surface dark:bg-gray-800 p-1.5 rounded-2xl mb-8 border border-gray-100 dark:border-gray-700">
+                            <button onClick={() => setMode('login')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'login' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>تسجيل الدخول</button>
+                            <button onClick={() => setMode('register')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'register' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>إنشاء حساب</button>
+                          </div>
+                          {mode === 'register' ? <AccountSelector selectedType={selectedAccountType} onSelect={handleAccountTypeSelect} /> : <LoginForm onLogin={handleLogin} onRegisterClick={() => setMode('register')} onBanDetected={setBanInfo} />}
+                        </div>
+                    </div>
+                  )}
+              </div>
+            )
           )}
         </div>
         {showBottomNav && <BottomNav activeTab={activeTab} onTabChange={handleNavigation} />}
       </div>
       {banInfo && <BanNotice type={banInfo.type} expiry={banInfo.expiry} onLogout={() => { setBanInfo(null); setIsLoggedIn(false); localStorage.removeItem('classedu_user'); }} />}
+      
+      {/* Page Tracer - Developer Tool */}
+      {showPageTracer && (
+        <div 
+          onClick={() => setTracerFocus(!tracerFocus)}
+          className={`fixed bottom-24 left-4 z-[9999] cursor-pointer select-none transition-all duration-300 ${tracerFocus ? 'opacity-100 scale-110' : 'opacity-20 hover:opacity-100'}`}
+        >
+           <div className={`bg-black/80 backdrop-blur-md text-[8px] font-mono text-green-400 px-2 py-1 rounded-lg border flex items-center gap-2 ${tracerFocus ? 'border-green-500 shadow-[0_0_10px_rgba(34,197,94,0.3)]' : 'border-green-500/30'}`}>
+              <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></div>
+              <span>FILE: {subPage ? `${subPage.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('')}.tsx` : `${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}Page.tsx`}</span>
+           </div>
+        </div>
+      )}
     </div>
   );
 };
 
+class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean, error: any}> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error("Uncaught error:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-white p-8 flex flex-col items-center justify-center text-center">
+          <div className="w-20 h-20 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-6">
+            <X className="w-10 h-10" />
+          </div>
+          <h1 className="text-xl font-black text-gray-800 mb-2">عذراً، حدث خطأ في النظام</h1>
+          <p className="text-xs text-gray-500 mb-6 max-w-xs leading-relaxed">
+            حدث خطأ غير متوقع أثناء تحميل الصفحة. يرجى محاولة إعادة تحميل التطبيق.
+          </p>
+          <div className="bg-gray-50 p-4 rounded-2xl w-full max-w-sm mb-6">
+             <p className="text-[10px] font-mono text-red-400 break-all">{this.state.error?.toString()}</p>
+          </div>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="px-8 py-3 bg-gray-900 text-white rounded-2xl font-bold text-xs shadow-xl active:scale-95 transition-all"
+          >
+            إعادة تحميل التطبيق
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const App = () => (
   <ThemeProvider>
-    <AppContent />
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   </ThemeProvider>
 );
 

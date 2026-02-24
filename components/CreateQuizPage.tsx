@@ -192,17 +192,25 @@ const CreateQuizPage: React.FC<CreateQuizPageProps> = ({ onBack, userData, targe
 
   const handleSaveAndProcess = async () => {
     if (!quizTitle || questions.length === 0) return;
-    if (!auth.currentUser) return alert('يجب تسجيل الدخول');
+    
+    // Fallback for user ID if not logged in
+    const userId = auth.currentUser?.uid || userData?.user_id || 'guest_user';
 
-    const isUniversity = userData?.account_type === 'university';
+    const isUniversity = userData?.account_type === 'university' || userData?.is_type === 'university' || String(additionalMetadata?.hubId).includes('_');
     const basePath = isUniversity ? 'education/university' : 'education/school';
     
-    // Determine path: Use provided targetPath OR default quizzes path
-    const saveRefPath = targetPath || `${basePath}/assessments/quizzes`;
+    // Determine path: Use provided targetPath OR specific primary/subject path OR default quizzes path
+    let saveRefPath = targetPath || `${basePath}/assessments/quizzes`;
     
-    const quizzesRef = ref(db, saveRefPath);
-    const newQuizRef = push(quizzesRef);
-    const quizId = newQuizRef.key as string;
+    if (additionalMetadata?.hubId && additionalMetadata?.subjectId) {
+        if (isUniversity) {
+            saveRefPath = `univ/subjects/${additionalMetadata.hubId}/${additionalMetadata.subjectId}/exams`;
+        } else {
+            saveRefPath = `sch/subjects/${additionalMetadata.hubId}/${additionalMetadata.subjectId}/exams`;
+        }
+    }
+    
+    const quizId = `q_${Date.now()}`;
 
     const fullQuiz: QuizConfiguration = {
       id: quizId,
@@ -217,23 +225,41 @@ const CreateQuizPage: React.FC<CreateQuizPageProps> = ({ onBack, userData, targe
       questions: questions
     };
 
+    const quizPayload = {
+        ...fullQuiz,
+        ...additionalMetadata, 
+        createdAt: Date.now(),
+        createdBy: userId,
+        author: additionalMetadata?.author || userData?.display_name || 'مشرف',
+        authorUid: additionalMetadata?.authorUid || userId,
+        status: 'active'
+    };
+
+    // 1. Save to Local Storage
     try {
-        await set(newQuizRef, {
-            ...fullQuiz,
-            ...additionalMetadata, // Spread extra metadata (subjectId, hubId, etc.)
-            createdAt: Date.now(),
-            createdBy: auth.currentUser.uid,
-            status: 'active'
-        });
-        alert('تم حفظ الاختبار ونشره بنجاح!');
-        if (onSaveSuccess) {
-            onSaveSuccess();
-        } else {
-            onBack();
-        }
+        const localQuizzes = JSON.parse(localStorage.getItem('local_quizzes') || '[]');
+        localQuizzes.push(quizPayload);
+        localStorage.setItem('local_quizzes', JSON.stringify(localQuizzes));
+        console.log('Quiz saved locally');
     } catch (e) {
-        console.error(e);
-        alert('حدث خطأ أثناء الحفظ');
+        console.error('Local storage save failed', e);
+    }
+
+    // 2. Attempt Firebase Save (Optional/Non-blocking if not logged in)
+    try {
+        const quizzesRef = ref(db, saveRefPath);
+        const newQuizRef = push(quizzesRef);
+        await set(newQuizRef, quizPayload);
+        alert('تم حفظ الاختبار بنجاح (سحابياً ومحلياً)!');
+    } catch (e) {
+        console.error('Firebase save failed', e);
+        alert('تم حفظ الاختبار محلياً فقط (تعذر الاتصال بالسحابة)');
+    }
+
+    if (onSaveSuccess) {
+        onSaveSuccess();
+    } else {
+        onBack();
     }
   };
 

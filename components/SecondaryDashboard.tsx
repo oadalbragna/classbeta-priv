@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   PenTool, Calendar, BarChart3, BookOpen, ChevronLeft, Target, Bell, Search, Video,
   Clock, FileText, CheckCircle2, TrendingUp, AlertTriangle, Download, BrainCircuit,
@@ -6,22 +6,69 @@ import {
   Flame, Zap, MessageCircle, MoreHorizontal, CalendarDays, Trophy
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { db } from '../firebase';
+import { ref, onValue } from 'firebase/database';
+
+import GlobalSearchOverlay from './GlobalSearchOverlay';
 
 interface SecondaryDashboardProps {
-  onNavigate: (page: string) => void;
+  onNavigate: (page: string, data?: any) => void;
   userData: any;
 }
 
 const SecondaryDashboard: React.FC<SecondaryDashboardProps> = ({ onNavigate, userData }) => {
   const { t, dir } = useTheme();
+  const [subjects, setSubjects] = useState<any[]>([]);
+  const [userProgress, setUserProgress] = useState<any>({});
+  const [loading, setLoading] = useState(true);
+  const [showSearch, setShowSearch] = useState(false);
 
-  const subjects = [
-    { id: 'math', name: 'الرياضيات المتخصصة', progress: 75, icon: <Calculator className="w-5 h-5 text-blue-500" />, color: 'bg-blue-100 border-blue-200' },
-    { id: 'physics', name: 'الفيزياء', progress: 60, icon: <Atom className="w-5 h-5 text-purple-500" />, color: 'bg-purple-100 border-purple-200' },
-    { id: 'chemistry', name: 'الكيمياء', progress: 45, icon: <FlaskConical className="w-5 h-5 text-green-500" />, color: 'bg-green-100 border-green-200' },
-    { id: 'english', name: 'اللغة الإنجليزية', progress: 80, icon: <Languages className="w-5 h-5 text-orange-500" />, color: 'bg-orange-100 border-orange-200' },
-    { id: 'arabic', name: 'اللغة العربية', progress: 90, icon: <ScrollText className="w-5 h-5 text-emerald-500" />, color: 'bg-emerald-100 border-emerald-200' },
-  ];
+  const studentGrade = userData?.num_hub || '31';
+  const isAdmin = userData?.is_type === 'admin' || userData?.account_type === 'owner';
+  const isPrivateSchool = userData?.account_type === 'private_school';
+  const schoolId = userData?.private_school_data?.school_id;
+  const gradeId = userData?.private_school_data?.grade_id;
+
+  useEffect(() => {
+    if (userData?.user_id) {
+        onValue(ref(db, `users/progress/${userData.user_id}`), (snap) => {
+            if (snap.exists()) setUserProgress(snap.val());
+        });
+    }
+
+    const dataRef = isPrivateSchool 
+        ? ref(db, `priv_sch/data/${schoolId}/curriculum`)
+        : ref(db, `sch/subjects/${studentGrade}`);
+
+    onValue(dataRef, (snapshot) => {
+        if (snapshot.exists()) {
+            const data = snapshot.val();
+            const list: any[] = [];
+            Object.entries(data).forEach(([key, val]: [string, any]) => {
+                if (isPrivateSchool && val.grade_id !== gradeId) return;
+
+                const vis = val.visibility || 'public';
+                if (vis === 'hidden') return;
+                if (vis === 'admins' && !isAdmin) return;
+                list.push({ id: key, ...val });
+            });
+            setSubjects(list);
+        } else {
+            setSubjects([]);
+        }
+        setLoading(false);
+    });
+  }, [studentGrade, userData, isAdmin, isPrivateSchool, schoolId, gradeId]);
+
+  const calculateProgress = (subjectId: string, subjectLessons: any) => {
+    if (!subjectLessons) return 0;
+    const lessons = Object.keys(subjectLessons);
+    if (lessons.length === 0) return 0;
+    const path = isPrivateSchool ? 'private' : 'secondary';
+    const completed = userProgress?.[path]?.[subjectId]?.completed_lessons || {};
+    const completedCount = lessons.filter(lId => completed[lId]).length;
+    return Math.round((completedCount / lessons.length) * 100);
+  };
 
   const upcomingExams = [
     { id: 1, subject: 'الفيزياء', date: '20 NOV', daysLeft: 3, type: 'شهري' },
@@ -80,6 +127,25 @@ const SecondaryDashboard: React.FC<SecondaryDashboardProps> = ({ onNavigate, use
                 <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white"></span>
             </div>
          </div>
+      </div>
+
+      {/* Modern Search Reference */}
+      <div className="mb-6 relative group px-1">
+          <div className="absolute -inset-1 bg-gradient-to-r from-blue-600/20 to-indigo-500/20 rounded-2xl blur opacity-25 group-hover:opacity-50 transition-all"></div>
+          <button 
+            onClick={() => setShowSearch(true)}
+            className="w-full h-14 bg-white dark:bg-gray-900 rounded-2xl border border-white dark:border-gray-800 shadow-xl shadow-blue-500/5 px-5 flex items-center justify-between group active:scale-[0.98] transition-all relative z-10"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded-xl flex items-center justify-center text-blue-600 group-hover:scale-110 transition-transform">
+                <Search className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-black text-gray-400">البحث السريع عن الدروس والمواد...</span>
+            </div>
+            <div className="flex items-center gap-2">
+               <div className="px-2 py-1 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700 text-[8px] font-black text-gray-400 tracking-widest uppercase">Global</div>
+            </div>
+          </button>
       </div>
 
       {/* Countdown Hero */}
@@ -211,32 +277,59 @@ const SecondaryDashboard: React.FC<SecondaryDashboardProps> = ({ onNavigate, use
       <div className="bg-white dark:bg-gray-900 rounded-[2rem] p-5 shadow-sm border border-gray-100 dark:border-gray-700 mb-6">
          <div className="flex justify-between items-center mb-4">
             <h3 className="font-bold text-gray-800 dark:text-white text-sm">تقدم المنهج</h3>
-            <button className="text-xs text-blue-600 font-bold">التفاصيل</button>
+            <button className="text-xs text-blue-600 font-bold" onClick={() => onNavigate('my-courses')}>التفاصيل</button>
          </div>
          <div className="space-y-4">
-            {subjects.map(sub => (
-                <div key={sub.id} className="flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center border ${sub.color}`}>
-                        {sub.icon}
+            {subjects.length > 0 ? subjects.map((sub, idx) => {
+                const progress = calculateProgress(sub.id, sub.lessons);
+                return (
+                <div key={sub.id} className="flex items-center gap-3 cursor-pointer group" onClick={() => onNavigate('course-syllabus', sub)}>
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                        idx % 5 === 0 ? 'bg-blue-50 border-blue-100 text-blue-500' :
+                        idx % 5 === 1 ? 'bg-purple-50 border-purple-100 text-purple-500' :
+                        idx % 5 === 2 ? 'bg-green-50 border-green-100 text-green-500' :
+                        idx % 5 === 3 ? 'bg-orange-50 border-orange-100 text-orange-500' :
+                        'bg-emerald-50 border-emerald-100 text-emerald-500'
+                    }`}>
+                        <BookOpen className="w-5 h-5" />
                     </div>
                     <div className="flex-1">
                         <div className="flex justify-between mb-1">
                             <span className="text-xs font-bold text-gray-700 dark:text-gray-200">{sub.name}</span>
-                            <span className="text-[10px] font-bold text-gray-500">{sub.progress}%</span>
+                            <span className="text-[10px] font-bold text-gray-500">{progress}%</span>
                         </div>
                         <div className="w-full bg-gray-100 dark:bg-gray-800 h-1.5 rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full ${sub.progress > 75 ? 'bg-green-500' : sub.progress > 50 ? 'bg-blue-500' : 'bg-orange-500'}`} style={{ width: `${sub.progress}%` }}></div>
+                            <div 
+                                className={`h-full rounded-full transition-all duration-1000 ${progress > 75 ? 'bg-green-500' : progress > 50 ? 'bg-blue-500' : 'bg-orange-500'}`} 
+                                style={{ width: `${progress}%` }}
+                            ></div>
                         </div>
                     </div>
                 </div>
-            ))}
+                );
+            }) : (
+                <div className="text-center py-4 text-gray-400 text-[10px] font-bold">لا توجد مواد دراسية حالياً</div>
+            )}
          </div>
       </div>
 
-      {/* Teachers Contact */}
-      <div className="mb-20">
-         <h3 className="font-bold text-gray-800 dark:text-white text-sm mb-3 px-1">تواصل مع معلميك</h3>
-         <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
+      {/* تواصل مع معلميك */}
+      <div className="mb-10">
+          <div 
+              onClick={() => onNavigate('chat')}
+              className="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 rounded-[2.5rem] shadow-xl shadow-blue-200 dark:shadow-blue-950/20 flex items-center justify-between cursor-pointer active:scale-95 transition-all group overflow-hidden relative"
+          >
+              <div className="absolute -left-4 -bottom-4 opacity-20 group-hover:scale-110 transition-transform"><MessageCircle className="w-32 h-32 text-white" /></div>
+              <div className="relative z-10 text-right">
+                  <h3 className="text-xl font-black text-white">تواصل مع معلميك</h3>
+                  <p className="text-[10px] text-white/80 font-black mt-1">استفسر عن دروسك وتواصل مع المعلمين! 💬</p>
+              </div>
+              <div className="w-14 h-14 bg-white/20 backdrop-blur-md rounded-[1.8rem] flex items-center justify-center text-white relative z-10">
+                  <MessageCircle className="w-8 h-8 fill-current" />
+              </div>
+          </div>
+          
+          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 mt-4">
             {teachers.map(teacher => (
                <div key={teacher.id} className="min-w-[130px] bg-white dark:bg-gray-900 p-3 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col items-center text-center cursor-pointer hover:border-blue-200 transition-colors" onClick={() => onNavigate('chat')}>
                   <div className="relative mb-2">
@@ -252,6 +345,20 @@ const SecondaryDashboard: React.FC<SecondaryDashboardProps> = ({ onNavigate, use
             ))}
          </div>
       </div>
+
+      <GlobalSearchOverlay 
+        isOpen={showSearch} 
+        onClose={() => setShowSearch(false)} 
+        onNavigate={onNavigate} 
+        userData={userData}
+        dataSources={{
+            subjects,
+            lessons: [], // Secondary dashboard needs more fetching logic for these
+            exams: [],
+            docs: [],
+            liveSessions: []
+        }}
+      />
 
     </div>
   );

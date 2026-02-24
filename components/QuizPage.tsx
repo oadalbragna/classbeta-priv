@@ -13,6 +13,14 @@ interface QuizPageProps {
 }
 
 const QuizPage: React.FC<QuizPageProps> = ({ onBack, quizTitle = "اختبار شامل", userData, quizData: passedQuizData }) => {
+  const getCurrentUid = () => {
+    if (userData?.user_id) return userData.user_id;
+    if (userData?.uid) return userData.uid;
+    const localUser = localStorage.getItem('classedu_user');
+    return localUser ? JSON.parse(localUser).uid : null;
+  };
+  const currentUid = getCurrentUid();
+
   // Use passed data or fallback to mock
   const [quizData] = useState<QuizConfiguration>(passedQuizData || {
     id: 'q1',
@@ -56,10 +64,10 @@ const QuizPage: React.FC<QuizPageProps> = ({ onBack, quizTitle = "اختبار �
   // Check for previous attempts (One-time access logic)
   useEffect(() => {
       const checkEligibility = async () => {
-          if (auth.currentUser && quizData.type !== 'practice') {
+          if (currentUid && quizData.type !== 'practice') {
               const isUniversity = userData?.account_type === 'university';
               const basePath = isUniversity ? 'education/university' : 'education/school';
-              const subRef = ref(db, `${basePath}/assessments/submissions/${quizData.id}/${auth.currentUser.uid}`);
+              const subRef = ref(db, `${basePath}/assessments/submissions/${quizData.id}/${currentUid}`);
               
               const snapshot = await get(subRef);
               if (snapshot.exists()) {
@@ -175,11 +183,11 @@ const QuizPage: React.FC<QuizPageProps> = ({ onBack, quizTitle = "اختبار �
     setShowWarningModal(false);
     if (isTimeOut) alert("انتهى الوقت!");
 
-    if (auth.currentUser) {
+    if (currentUid) {
         const { score, totalPoints } = calculateResult();
         const isUniversity = userData?.account_type === 'university';
         const basePath = isUniversity ? 'education/university' : 'education/school';
-        const subRef = ref(db, `${basePath}/assessments/submissions/${quizData.id}/${auth.currentUser.uid}`);
+        const subRef = ref(db, `${basePath}/assessments/submissions/${quizData.id}/${currentUid}`);
         
         try {
           await set(subRef, {

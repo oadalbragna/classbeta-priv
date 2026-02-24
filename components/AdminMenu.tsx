@@ -6,7 +6,7 @@ import {
   PlusCircle, Users, BarChart3, Lock, Power, 
   MessageSquare, FileText, ClipboardList, Briefcase, Layers, Grid, BookOpen,
   Smile, UserCog, X, CheckCircle2, Loader2, Library, ToggleLeft, ToggleRight, History, Laptop, ChevronLeft, ChevronRight, Binary, Globe, Smartphone, Monitor,
-  Palette, Code, Sparkles, BrainCircuit, Terminal, Database, ShieldCheck, Share2, GitBranch, Trash2
+  Palette, Code, Sparkles, BrainCircuit, Terminal, Database, ShieldCheck, Share2, GitBranch, Trash2, LogOut, Zap
 } from 'lucide-react';
 import { ref, onValue, query, orderByChild, equalTo, update, get } from 'firebase/database';
 import { db } from '../firebase';
@@ -201,9 +201,18 @@ const AdminMenu: React.FC<AdminMenuProps> = ({ onNavigate, onBack, accountType }
       <div className="bg-gray-900 text-white p-6 pt-10 rounded-b-[3rem] shadow-xl relative overflow-hidden mb-6">
         <img src={BRAND.LOGO_ONLY} className="absolute -left-10 -top-10 w-40 opacity-5 rotate-12" alt="bg" />
         <div className="relative z-10 flex justify-between items-center">
-          <button onClick={onBack} className="p-2 bg-white/10 rounded-xl hover:bg-white/20 transition-colors">
-            <ArrowRight className="w-5 h-5 rotate-180" />
-          </button>
+          <div className="flex gap-2">
+            <button onClick={onBack} className="p-2 bg-white/10 rounded-xl hover:bg-white/20 transition-colors">
+              <ArrowRight className="w-5 h-5 rotate-180" />
+            </button>
+            <button 
+              onClick={() => { localStorage.removeItem('classedu_user'); window.location.reload(); }}
+              className="p-2 bg-red-500/20 text-red-400 rounded-xl hover:bg-red-500 hover:text-white transition-all active:scale-95"
+              title="تسجيل الخروج"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
+          </div>
           <div className="text-right">
             <h1 className="text-xl font-black">لوحة التحكم والادارة</h1>
             <p className="text-[10px] text-primary font-black uppercase tracking-widest mt-1">Management Hub</p>
@@ -233,6 +242,13 @@ const AdminMenu: React.FC<AdminMenuProps> = ({ onNavigate, onBack, accountType }
 
         <AdminSection title="إدارة النظام الفنية">
            <MenuButton 
+             title="إعدادات الهوية والنظام" 
+             desc="تغيير اسم التطبيق، الشعارات، ووضع الصيانة" 
+             icon={Palette} 
+             color="bg-indigo-50 text-indigo-600" 
+             onClick={() => onNavigate('system-settings')} 
+           />
+           <MenuButton 
              title="مدير البيانات الشامل" 
              desc="حذف وتنظيف عناصر قاعدة البيانات بسهولة" 
              icon={Trash2} 
@@ -250,8 +266,10 @@ const AdminMenu: React.FC<AdminMenuProps> = ({ onNavigate, onBack, accountType }
 
         {/* 1. المؤسسة والكوادر */}
         <AdminSection title="إدارة المؤسسة والكوادر">
+           <MenuButton title="نظام التنقل الذكي" desc="التنقل بين المدارس الخاصة حسب المرحلة والصف" icon={Zap} color="bg-primary/10 text-primary" onClick={() => onNavigate('private-school-navigator')} />
            <MenuButton title="إدارة الكوادر" desc="إدارة المعلمين، المساعدين، والصلاحيات" icon={UserCog} color="bg-blue-50 text-blue-600" onClick={() => onNavigate('staff-management')} />
            <MenuButton title="إدارة المنشآت والجامعات" desc="إضافة وتعديل بيانات الجامعات والكليات" icon={Building2} color="bg-emerald-50 text-emerald-600" onClick={() => onNavigate('add-university')} />
+           <MenuButton title="إدارة المدارس الخاصة" desc="إضافة وتعديل بيانات المدارس الخاصة" icon={School} color="bg-amber-50 text-amber-600" onClick={() => onNavigate('add-private-school')} />
         </AdminSection>
 
         {/* 2. إدارة النظام والمحتوى */}
@@ -259,7 +277,11 @@ const AdminMenu: React.FC<AdminMenuProps> = ({ onNavigate, onBack, accountType }
            <MenuButton title="إدارة الفصول الدراسية" desc="بناء وتعديل هيكل الفصول (num_hub)" icon={Layers} color="bg-orange-50 text-orange-600" onClick={() => onNavigate('classroom-management')} />
            <MenuButton title="إدارة المنهج والمحتوى العام" desc="إضافة مواد ودروس في المنهج المركزي" icon={BookOpen} color="bg-purple-50 text-purple-600" onClick={() => onNavigate('course-content-manager')} />
            <MenuButton title="إدارة المرحلة الابتدائية" desc="التحكم في محتوى وقرارات الابتدائي" icon={Smile} color="bg-yellow-50 text-yellow-600" onClick={() => onNavigate('primary-admin')} />
+           <MenuButton title="إدارة المرحلة المتوسطة" desc="التحكم في محتوى وقرارات المتوسط" icon={Grid} color="bg-orange-50 text-orange-600" onClick={() => onNavigate('intermediate-admin')} />
+           <MenuButton title="إدارة المرحلة الثانوية" desc="التحكم في محتوى وقرارات الثانوي" icon={GraduationCap} color="bg-blue-50 text-blue-600" onClick={() => onNavigate('secondary-admin')} />
+           <MenuButton title="إدارة الجامعة (متقدم)" desc="إدارة المقررات، الطلاب، الجداول والملخصات" icon={Building2} color="bg-indigo-100 text-indigo-700" onClick={() => onNavigate('UniDashboardAdmin')} />
            <MenuButton title="إدارة الجامعة" desc="إدارة المحتوى للمسارات الجامعية" icon={School} color="bg-indigo-50 text-indigo-600" onClick={() => onNavigate('university-admin')} />
+           <MenuButton title="إدارة المدرسة الخاصة" desc="إدارة الطلاب، المعلمين، والمالية للمدارس" icon={Building2} color="bg-amber-100 text-amber-700" onClick={() => onNavigate('private-school-dashboard')} />
            {/* New Learner Admin Button */}
            <MenuButton title="إدارة التعلم الذاتي" desc="إدارة المسارات والكورسات والمحتوى" icon={Laptop} color="bg-pink-50 text-pink-600" onClick={() => onNavigate('learner-admin')} />
         </AdminSection>
@@ -300,6 +322,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({ onNavigate, onBack, accountType }
 
         {/* 5. الأدوات المتقدمة والذكاء الاصطناعي */}
         <AdminSection title="الأدوات المتقدمة والتقنية">
+           <MenuButton title="التحكم الجامعي الموحد" desc="إدارة الميزات والأزرار الجامعية" icon={ShieldCheck} color="bg-indigo-100 text-indigo-700" onClick={() => onNavigate('university-control-panel')} />
            <MenuButton title="مساعد الذكاء الاصطناعي" desc="لوحة تحكم البوت والتحليلات الذكية" icon={BrainCircuit} color="bg-purple-100 text-purple-700" onClick={() => onNavigate('ai-assistant')} />
            <MenuButton title="جسر تيليجرام" desc="تحميل ورفع الملفات عبر سحابة تيليجرام" icon={Smartphone} color="bg-blue-100 text-blue-700" onClick={() => onNavigate('telegram-bridge')} />
            <MenuButton title="المحطة البرمجية" desc="إدارة بيانات الروابط والـ Endpoints" icon={Code} color="bg-gray-100 text-gray-700" onClick={() => onNavigate('data-endpoint')} />

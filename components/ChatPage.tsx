@@ -285,6 +285,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [inviteCodeInput, setInviteCodeInput] = useState('');
   const [joinLoading, setJoinLoading] = useState(false);
+  const [groupPreview, setGroupPreview] = useState<any>(null);
+  const [joinPasswordInput, setJoinPasswordInput] = useState('');
+  const [groupPasswordSetting, setGroupPasswordSetting] = useState('');
 
   const [selectedChat, setSelectedChat] = useState<string | null>(initialChatId || null);
   const [message, setMessage] = useState('');
@@ -338,6 +341,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
 
   const [profilesCache, setProfilesCache] = useState<Record<string, { name: string, photo: string }>>({});
   const [tempChatInfo, setTempChatInfo] = useState<any>(null);
+  const [isMember, setIsMember] = useState<boolean>(true);
+  const [allPublicGroups, setAllPublicGroups] = useState<any[]>([]);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLVideoElement>(null);
@@ -569,16 +574,59 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
   }, [userData]);
 
   useEffect(() => {
-      const myUid = userData?.user_id || auth.currentUser?.uid;
-      if (activeTab === 'students' && userData?.num_hub && myUid) {
+      const groupsRef = ref(db, 'communication/groups');
+      onValue(groupsRef, (snap) => {
+          if (snap.exists()) {
+              const list: any[] = [];
+              snap.forEach(child => {
+                  const g = child.val();
+                  if (g.metadata?.isPublic !== false) {
+                      list.push({
+                          id: child.key,
+                          type: 'group',
+                          name: g.metadata?.name || 'مجموعة',
+                          avatar: g.metadata?.icon || `https://api.dicebear.com/7.x/identicon/svg?seed=${child.key}`,
+                          membersCount: Object.keys(g.members || {}).length,
+                          category: g.metadata?.category || 'academic',
+                          isMember: !!g.members?.[getCurrentUid()!]
+                      });
+                  }
+              });
+              setAllPublicGroups(list);
+          }
+      });
+  }, []);
+
+  useEffect(() => {
+      const myUid = getCurrentUid();
+      if (activeTab === 'students' && myUid) {
           setLoading(true);
           const profilesRef = ref(db, 'users/profiles');
-          const q = query(profilesRef, orderByChild('num_hub'), equalTo(userData.num_hub));
+          
+          let q;
+          if (userData?.account_type === 'private_school' && userData.private_school_data) {
+              // For Private Schools: Match by school_id AND grade_id
+              q = query(profilesRef, orderByChild('private_school_data/grade_id'), equalTo(userData.private_school_data.grade_id));
+          } else if (userData?.num_hub) {
+              // For Regular Schools
+              q = query(profilesRef, orderByChild('num_hub'), equalTo(userData.num_hub));
+          } else {
+              setLoading(false);
+              return;
+          }
+
           get(q).then((snap) => {
               if (snap.exists()) {
                   const data = snap.val();
                   const list = Object.entries(data)
-                      .filter(([uid, val]: any) => uid !== myUid && val.is_type === 'student') 
+                      .filter(([uid, val]: any) => {
+                          const isNotMe = uid !== myUid;
+                          const isStudent = val.is_type === 'student';
+                          const isSameSchool = userData?.account_type === 'private_school' 
+                              ? val.private_school_data?.school_id === userData.private_school_data.school_id 
+                              : true;
+                          return isNotMe && isStudent && isSameSchool;
+                      }) 
                       .map(([uid, val]: any) => ({
                           id: uid,
                           name: val.display_name,
@@ -594,7 +642,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
   }, [activeTab, userData]);
 
   useEffect(() => {
-      const myUid = userData?.user_id || auth.currentUser?.uid;
+      const myUid = getCurrentUid();
       if (activeTab === 'friends' && myUid) {
           setLoading(true);
           onValue(ref(db, `engagement/social_graph/friends/${myUid}`), async (snap) => {
@@ -652,17 +700,21 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
     const type = currentConv?.type || (selectedChat.includes('_') ? 'user' : 'group');
     const path = `communication/${type === 'group' ? 'groups' : 'private_chats'}/${selectedChat}`;
     
+    // Reset membership status on chat change
+    setIsMember(true);
+
+    let unsubGroup: any = null;
     if (type === 'group') {
-        onValue(ref(db, path), (snap) => {
+        unsubGroup = onValue(ref(db, path), (snap) => {
             if (snap.exists()) {
                 const gData = snap.val();
                 
-                // التعديل رقم (86): منع الدخول للمجموعة إذا لم يكن العضو مسجلاً
+                // Membership check
                 const myUid = getCurrentUid();
-                if (!gData.members?.[myUid]) {
-                    alert("لا تملك صلاحية دخول هذه المجموعة. يجب الانضمام أولاً.");
-                    setSelectedChat(null);
-                    return;
+                if (myUid && !gData.members?.[myUid] && userData?.account_type !== 'owner') {
+                    setIsMember(false);
+                } else {
+                    setIsMember(true);
                 }
 
                 setFullGroupData({ id: selectedChat, ...gData });
@@ -672,20 +724,25 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                     icon: gData.metadata?.icon || '',
                     category: gData.metadata?.category || 'academic'
                 });
+
+                // تحديث قائمة الأعضاء المتاحين للمنشن وعرض المعلومات
+                if (gData.members) {
+                    const memberIds = Object.keys(gData.members);
+                    const fetchProfiles = async () => {
+                        const profiles = await Promise.all(memberIds.map(async (mId) => {
+                            const mSnap = await get(ref(db, `users/profiles/${mId}`));
+                            return mSnap.exists() ? { uid: mId, ...mSnap.val() } : null;
+                        }));
+                        const validProfiles = profiles.filter(p => p !== null);
+                        setAvailableMembers([{ uid: 'everyone', display_name: 'الكل', username: 'الكل' }, ...validProfiles]);
+                    };
+                    fetchProfiles();
+                }
             }
         });
     }
 
-    if (type === 'group' && currentConv?.members) {
-        const membersList: any[] = [];
-        Object.keys(currentConv.members).forEach(async (mId) => {
-            if (mId !== getCurrentUid()) {
-                const mSnap = await get(ref(db, `users/profiles/${mId}`));
-                if (mSnap.exists()) membersList.push({ uid: mId, ...mSnap.val() });
-            }
-        });
-        setAvailableMembers([{ uid: 'everyone', display_name: 'الكل', username: 'الكل' }, ...membersList]);
-    } else if (type === 'user') {
+    if (type === 'user') {
         const myUid = getCurrentUid();
         const otherId = selectedChat.split('_').find(id => id !== myUid);
         
@@ -713,6 +770,16 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
     }
 
     const unsubMessages = onValue(query(ref(db, `${path}/messages`), limitToLast(100)), (snap) => {
+      // Check membership for groups
+      if (type === 'group') {
+          get(ref(db, `${path}/members/${getCurrentUid()}`)).then(memberSnap => {
+              if (!memberSnap.exists() && userData?.account_type !== 'owner') {
+                  setChatMessages([{ id: 'access-denied', type: 'system', text: 'أنت لست مضافاً لهذه المجموعة. يرجى الانضمام باستخدام كود الدعوة.' }]);
+                  return;
+              }
+          });
+      }
+
       if (snap.exists()) {
         const msgs = Object.entries(snap.val()).map(([k, v]: any) => ({ id: k, ...v }));
         const userClearedAt = currentConv?.clearedAt || 0;
@@ -739,7 +806,10 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
       } else { setChatMessages([]); }
     });
 
-    return () => unsubMessages();
+    return () => {
+        if (unsubGroup) unsubGroup();
+        unsubMessages();
+    };
   }, [selectedChat, conversations, pendingRequests, isAtBottom, userData]);
 
   const handleScroll = () => {
@@ -924,12 +994,6 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
     const uid = getCurrentUid();
     if (!uid || !selectedChat) return;
 
-    // التعديل رقم (86): منع إرسال الرسائل لغير الأعضاء (أمان إضافي)
-    if (fullGroupData && !fullGroupData.members?.[uid]) {
-        alert("لا يمكنك إرسال رسائل في هذه المجموعة.");
-        return;
-    }
-
     const currentMsgText = message;
     const currentPendingMedia = pendingMedia;
     const currentReplyingTo = replyingTo;
@@ -989,48 +1053,154 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
     await update(ref(db, `${path}/metadata`), metaUpdates);
   };
 
-  // التعديل رقم (86): الانضمام لمجموعة عبر كود
-  const handleJoinGroupByCode = async () => {
-      const uid = getCurrentUid();
-      if (!uid || !inviteCodeInput.trim()) return;
-      
+  // التعديل: البحث عن المجموعة بالكود وعرض معاينة
+  const handleSearchGroupByCode = async () => {
+      if (!inviteCodeInput.trim()) return;
       setJoinLoading(true);
       try {
           const groupsRef = ref(db, 'communication/groups');
           const snap = await get(groupsRef);
-          
-          let foundGroup: any = null;
+          let found: any = null;
           if (snap.exists()) {
               snap.forEach(child => {
                   const g = child.val();
                   if (g.metadata?.inviteCode === inviteCodeInput.trim()) {
-                      foundGroup = { id: child.key, ...g };
+                      found = { id: child.key, ...g };
                   }
               });
           }
 
-          if (foundGroup) {
-              const updates: any = {};
-              updates[`communication/groups/${foundGroup.id}/members/${uid}`] = {
-                  role: 'member',
-                  joinedAt: serverTimestamp()
-              };
-              await update(ref(db), updates);
-              await addSystemMessage(foundGroup.id, `انضم ${userData?.display_name} للمجموعة عبر كود الدعوة`);
+          if (found) {
+              if (found.settings?.permissions?.inviteCodeEnabled === false) {
+                  alert("كود الدعوة هذا معطل حالياً.");
+                  setJoinLoading(false);
+                  return;
+              }
+
+              // البحث عن الأصدقاء المشتركين
+              const mutualFriends: any[] = [];
+              const memberIds = Object.keys(found.members || {});
+              const myUid = getCurrentUid();
               
-              alert("تم الانضمام للمجموعة بنجاح!");
-              setShowJoinModal(false);
-              setInviteCodeInput('');
-              setSelectedChat(foundGroup.id);
+              if (friendsList.length > 0) {
+                  friendsList.forEach(f => {
+                      if (memberIds.includes(f.id)) mutualFriends.push(f);
+                  });
+              }
+
+              setGroupPreview({ ...found, mutualFriends });
           } else {
-              alert("كود الدعوة غير صالح أو المجموعة غير موجودة.");
+              alert("الكود غير صحيح.");
           }
-      } catch (e) {
-          console.error(e);
-          alert("خطأ في الانضمام");
-      } finally {
-          setJoinLoading(false);
-      }
+      } catch (e) { alert("خطأ في البحث"); }
+      finally { setJoinLoading(false); }
+  };
+
+  const handleConfirmJoin = async () => {
+    const uid = getCurrentUid();
+    if (!uid || !groupPreview) return;
+
+    // التحقق من كلمة السر إذا كانت موجودة
+    if (groupPreview.settings?.password && joinPasswordInput !== groupPreview.settings.password) {
+        alert("كلمة السر غير صحيحة.");
+        return;
+    }
+
+    if (groupPreview.members?.[uid]) {
+        alert("أنت عضو بالفعل في هذه المجموعة.");
+        setShowJoinModal(false);
+        setGroupPreview(null);
+        setSelectedChat(groupPreview.id);
+        return;
+    }
+
+    setJoinLoading(true);
+    try {
+        const updates: any = {};
+        updates[`communication/groups/${groupPreview.id}/members/${uid}`] = {
+            role: 'member',
+            joinedAt: serverTimestamp()
+        };
+        await update(ref(db), updates);
+        await addSystemMessage(groupPreview.id, `انضم ${userData?.display_name} للمجموعة`);
+        
+        alert("تم الانضمام بنجاح!");
+        setShowJoinModal(false);
+        setGroupPreview(null);
+        setJoinPasswordInput('');
+        setSelectedChat(groupPreview.id);
+    } catch (e) { alert("فشل الانضمام"); }
+    finally { setJoinLoading(false); }
+  };
+
+  const handleUpdateGroupPassword = async () => {
+    if (!selectedChat) return;
+    const updates: any = {};
+    updates[`communication/groups/${selectedChat}/settings/password`] = groupPasswordSetting.trim() || null;
+    await update(ref(db), updates);
+    alert(groupPasswordSetting ? "تم تعيين كلمة السر" : "تم إلغاء كلمة السر");
+    setGroupPasswordSetting('');
+  };
+
+  const generateRandomCode = (length: number) => {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    let result = '';
+    for (let i = 0; i < length; i++) {
+        result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return result;
+  };
+
+  const handleRegenerateInviteCode = async () => {
+    if (!selectedChat || !fullGroupData) return;
+    if (!confirm('هل أنت متأكد من تغيير كود الدعوة؟ الكود القديم لن يعمل بعد الآن.')) return;
+    
+    const newCode = generateRandomCode(8);
+    const updates: any = {};
+    updates[`communication/groups/${selectedChat}/metadata/inviteCode`] = newCode;
+    await update(ref(db), updates);
+    await addSystemMessage(selectedChat, `قام ${userData?.display_name} بتغيير كود الدعوة للمجموعة`);
+  };
+
+  const handleToggleInviteCodeSetting = async (setting: 'inviteCodeVisible' | 'inviteCodeEnabled') => {
+    if (!selectedChat || !fullGroupData) return;
+    const currentVal = fullGroupData.settings?.permissions?.[setting] !== false;
+    const updates: any = {};
+    updates[`communication/groups/${selectedChat}/settings/permissions/${setting}`] = !currentVal;
+    await update(ref(db), updates);
+    
+    const msg = setting === 'inviteCodeVisible' 
+        ? (!currentVal ? 'تم إظهار كود الدعوة للأعضاء' : 'تم إخفاء كود الدعوة عن الأعضاء')
+        : (!currentVal ? 'تم تفعيل كود الدعوة' : 'تم تعطيل كود الدعوة');
+    await addSystemMessage(selectedChat, `قام ${userData?.display_name} بـ ${msg}`);
+  };
+
+  const handleUpdateGroupIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedChat) return;
+    
+    setUploadingMedia(true);
+    const formData = new FormData();
+    formData.append('chat_id', '1086351274');
+    formData.append('photo', file);
+    
+    try {
+        const response = await fetch(`https://api.telegram.org/bot8300515932:AAFOj6scD2bqKamDbII87hTANq1PTzJZZmU/sendPhoto`, { method: 'POST', body: formData });
+        const data = await response.json();
+        if (data.ok) {
+            const fileId = data.result.photo[data.result.photo.length - 1].file_id;
+            const shortId = `f_${Math.random().toString(36).substring(2, 12)}`;
+            await set(ref(db, `meta_data/safe_links/${shortId}`), { id: shortId, tele_file_id: fileId, timestamp: serverTimestamp() });
+            const iconUrl = `${window.location.origin}/media?f=${shortId}`;
+            
+            const updates: any = {};
+            updates[`communication/groups/${selectedChat}/metadata/icon`] = iconUrl;
+            await update(ref(db), updates);
+            setGroupMetadataForm(prev => ({ ...prev, icon: iconUrl }));
+            await addSystemMessage(selectedChat, `قام ${userData?.display_name} بتحديث صورة المجموعة`);
+        }
+    } catch (err) { alert("فشل تحديث الصورة"); }
+    finally { setUploadingMedia(false); }
   };
 
   // التعديل رقم (87): دالة مغادرة المجموعة مع التعيين التلقائي لمشرف بديل
@@ -1273,9 +1443,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                         <div className="relative group">
                             <img src={groupMetadataForm.icon} className="w-32 h-32 rounded-[2.5rem] object-cover border-4 border-white shadow-xl shadow-primary/10" />
                             {isAdmin && (
-                                <button className="absolute -bottom-2 -right-2 bg-primary text-white p-2.5 rounded-2xl border-4 border-gray-50 dark:border-gray-900 shadow-lg">
-                                    <Camera className="w-5 h-5" />
-                                </button>
+                                <>
+                                    <input type="file" id="group-icon-input" className="hidden" accept="image/*" onChange={handleUpdateGroupIcon} />
+                                    <button onClick={() => document.getElementById('group-icon-input')?.click()} className="absolute -bottom-2 -right-2 bg-primary text-white p-2.5 rounded-2xl border-4 border-gray-50 dark:border-gray-900 shadow-lg hover:scale-110 transition-transform">
+                                        <Camera className="w-5 h-5" />
+                                    </button>
+                                </>
                             )}
                         </div>
                         {isEditingMetadata ? (
@@ -1298,19 +1471,68 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                         )}
                     </div>
 
-                    <div className="bg-gray-900 p-6 rounded-[2.5rem] text-white space-y-4 shadow-xl border-b-4 border-primary">
-                        <div className="flex justify-between items-center">
-                            <span className="text-xs font-black uppercase tracking-widest opacity-60">كود الدعوة للمجموعة</span>
-                            <ShieldCheck className="w-5 h-5 text-primary" />
+                    {(isAdmin || (fullGroupData.settings?.permissions?.inviteCodeVisible !== false && fullGroupData.settings?.permissions?.inviteCodeEnabled !== false)) && (
+                        <div className="bg-gray-900 p-6 rounded-[2.5rem] text-white space-y-4 shadow-xl border-b-4 border-primary relative overflow-hidden">
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl -mr-16 -mt-16"></div>
+                            <div className="flex justify-between items-center relative z-10">
+                                <span className="text-xs font-black uppercase tracking-widest opacity-60">كود الدعوة للمجموعة</span>
+                                <div className="flex gap-2">
+                                    {isAdmin && (
+                                        <button onClick={handleRegenerateInviteCode} className="p-1.5 bg-white/10 rounded-lg hover:bg-white/20 transition-all" title="تجديد الكود"><RefreshCw className="w-4 h-4 text-primary" /></button>
+                                    )}
+                                    <ShieldCheck className="w-5 h-5 text-primary" />
+                                </div>
+                            </div>
+                            <div className="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10 relative z-10">
+                                <button onClick={() => { navigator.clipboard.writeText(fullGroupData.metadata?.inviteCode); alert('تم نسخ كود المجموعة'); }} className="p-2 hover:bg-white/10 rounded-lg transition-all"><Copy className="w-5 h-5" /></button>
+                                <span className="text-2xl font-black tracking-[0.3em] font-mono text-primary">{fullGroupData.metadata?.inviteCode}</span>
+                            </div>
+                            {isAdmin && (
+                                <div className="grid grid-cols-2 gap-2 mt-2 relative z-10">
+                                    <button 
+                                        onClick={() => handleToggleInviteCodeSetting('inviteCodeVisible')} 
+                                        className={`flex items-center justify-center gap-2 p-3 rounded-xl text-[9px] font-black transition-all ${fullGroupData.settings?.permissions?.inviteCodeVisible !== false ? 'bg-primary/20 text-primary border border-primary/30' : 'bg-gray-800 text-gray-400 border border-gray-700'}`}
+                                    >
+                                        {fullGroupData.settings?.permissions?.inviteCodeVisible !== false ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                        {fullGroupData.settings?.permissions?.inviteCodeVisible !== false ? 'ظاهر للجميع' : 'مخفي عن الأعضاء'}
+                                    </button>
+                                    <button 
+                                        onClick={() => handleToggleInviteCodeSetting('inviteCodeEnabled')} 
+                                        className={`flex items-center justify-center gap-2 p-3 rounded-xl text-[9px] font-black transition-all ${fullGroupData.settings?.permissions?.inviteCodeEnabled !== false ? 'bg-green-500/20 text-green-400 border border-green-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}
+                                    >
+                                        {fullGroupData.settings?.permissions?.inviteCodeEnabled !== false ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                                        {fullGroupData.settings?.permissions?.inviteCodeEnabled !== false ? 'كود مفعل' : 'كود معطل'}
+                                    </button>
+                                </div>
+                            )}
                         </div>
-                        <div className="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
-                            <button onClick={() => { navigator.clipboard.writeText(fullGroupData.metadata?.inviteCode); alert('تم نسخ كود المجموعة'); }} className="p-2 hover:bg-white/10 rounded-lg transition-all"><Copy className="w-5 h-5" /></button>
-                            <span className="text-2xl font-black tracking-[0.3em] font-mono text-primary">{fullGroupData.metadata?.inviteCode}</span>
-                        </div>
-                    </div>
+                    )}
 
                     {isAdmin && (
                         <>
+                            <div className="bg-white dark:bg-gray-800 p-5 rounded-[2rem] border shadow-sm space-y-4">
+                                <h3 className="font-black text-[10px] text-primary uppercase tracking-widest px-1">حماية المجموعة</h3>
+                                <div className="space-y-3">
+                                    <div className="relative">
+                                        <input 
+                                            type="text" 
+                                            value={groupPasswordSetting} 
+                                            onChange={e => setGroupPasswordSetting(e.target.value)} 
+                                            placeholder={fullGroupData.settings?.password ? "كلمة السر الحالية مخفية..." : "تعيين كلمة سر جديدة..."}
+                                            className="w-full p-3 bg-gray-50 dark:bg-gray-900 rounded-xl text-right text-xs font-bold border outline-none focus:ring-1 focus:ring-primary" 
+                                        />
+                                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button onClick={handleUpdateGroupPassword} className="flex-1 py-2.5 bg-gray-900 text-white rounded-xl font-black text-[10px] shadow-lg">تحديث القفل</button>
+                                        {fullGroupData.settings?.password && (
+                                            <button onClick={() => { setGroupPasswordSetting(''); handleUpdateGroupPassword(); }} className="px-4 py-2.5 bg-red-50 text-red-500 rounded-xl font-black text-[10px]">إلغاء القفل</button>
+                                        )}
+                                    </div>
+                                    <p className="text-[8px] text-gray-400 font-bold px-1">في حال ترك الحقل فارغاً والضغط على "تحديث القفل" سيتم فتح المجموعة بدون كلمة سر.</p>
+                                </div>
+                            </div>
+
                             <div className="bg-white dark:bg-gray-800 p-5 rounded-[2rem] border shadow-sm space-y-4">
                                 <h3 className="font-black text-[10px] text-primary uppercase tracking-widest px-1">صلاحيات الإدارة</h3>
                                 <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900 rounded-2xl">
@@ -1355,6 +1577,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                         </div>
                         <div className="space-y-2">
                             {availableMembers.map(member => {
+                                if (member.uid === 'everyone') return null;
                                 const mRole = fullGroupData.members?.[member.uid]?.role;
                                 const isMemberAdmin = mRole === 'admin';
                                 const canManage = isAdmin && member.uid !== getCurrentUid() && member.uid !== fullGroupData.metadata?.createdBy;
@@ -1446,138 +1669,159 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
             onScroll={handleScroll}
             className="flex-1 overflow-y-auto p-4 space-y-5 no-scrollbar relative z-10 flex flex-col"
         >
-          {chatMessages.map(msg => {
-            if (msg.type === 'system') {
-                return (
-                    <div key={msg.id} className="flex justify-center my-4 animate-fade-in">
-                        <span className="bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm border px-6 py-2 rounded-2xl text-[9px] font-black text-gray-400 text-center shadow-sm">
-                            {msg.text}
-                        </span>
-                    </div>
-                );
-            }
-
-            const isMe = msg.senderId === getCurrentUid();
-            const viewedByMe = msg.viewOnce && msg.viewedBy?.[getCurrentUid()!];
-            const readersCount = (isMe && msg.readBy) ? Object.keys(msg.readBy).filter(id => id !== msg.senderId).length : 0;
-            
-            const senderProfile = profilesCache[msg.senderId] || { name: 'جاري التحميل...', photo: '' };
-
-            const bubbleTailClass = dir === 'rtl' 
-              ? (isMe ? 'rounded-tr-none' : 'rounded-tl-none') 
-              : (isMe ? 'rounded-tl-none' : 'rounded-tr-none');
-
-            return (
-              <div key={msg.id} id={`msg-${msg.id}`} className={`flex w-full ${isMe ? 'justify-start' : 'justify-end'}`}>
-                <div className={`flex items-end gap-2 max-w-[90%] ${isMe ? 'flex-row' : 'flex-row-reverse'}`}>
-                    <img 
-                        src={senderProfile.photo || `https://api.dicebear.com/7.x/identicon/svg?seed=${msg.senderId}`}
-                        alt={senderProfile.name}
-                        loading="lazy"
-                        className="w-7 h-7 rounded-full object-cover shrink-0 cursor-pointer border border-white/50 shadow-sm bg-gray-100 hover:scale-110 transition-transform"
-                        onClick={(e) => { e.stopPropagation(); onNavigate('public-profile', { user_id: msg.senderId }); }}
-                    />
-                    
-                    <div className="flex flex-col">
-                        {!isMe && chat.type === 'group' && (
-                            <span 
-                                onClick={(e) => { e.stopPropagation(); onNavigate('public-profile', { user_id: msg.senderId }); }}
-                                className="text-[9px] font-black text-gray-400 mb-0.5 px-2 cursor-pointer hover:text-primary transition-colors text-right"
-                            >
-                                {senderProfile.name}
+          {!isMember ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-10 animate-fade-in">
+                  <div className="w-20 h-20 bg-red-50 dark:bg-red-900/20 rounded-[2rem] flex items-center justify-center text-red-500 mb-6">
+                      <ShieldAlert className="w-10 h-10" />
+                  </div>
+                  <h3 className="text-lg font-black text-gray-800 dark:text-white mb-2">أنت لست مضافاً لهذه المجموعة</h3>
+                  <p className="text-xs text-gray-500 font-bold leading-relaxed mb-8">
+                      هذه المجموعة خاصة بالأعضاء فقط. يمكنك الانضمام إليها إذا كان لديك كود الدعوة الخاص بها.
+                  </p>
+                  <button 
+                    onClick={() => setShowJoinModal(true)}
+                    className="px-8 py-4 bg-primary text-white rounded-2xl font-black text-xs shadow-xl shadow-primary/20 active:scale-95 transition-all flex items-center gap-3"
+                  >
+                      <DoorOpen className="w-5 h-5" />
+                      انضمام باستخدام كود
+                  </button>
+              </div>
+          ) : (
+            <>
+              {chatMessages.map(msg => {
+                if (msg.type === 'system') {
+                    return (
+                        <div key={msg.id} className="flex justify-center my-4 animate-fade-in">
+                            <span className="bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm border px-6 py-2 rounded-2xl text-[9px] font-black text-gray-400 text-center shadow-sm">
+                                {msg.text}
                             </span>
-                        )}
-
-                        <div 
-                            className={`relative p-1.5 rounded-[2rem] shadow-sm text-sm group ${bubbleTailClass} ${isMe ? 'bg-primary text-white' : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-white border border-gray-100 dark:border-gray-700'}`}
-                            onClick={() => setActiveMessageMenu(msg)}
-                        >
-                        {msg.replyTo && (
-                            <div onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${msg.replyTo.id}`)?.scrollIntoView({ behavior: 'smooth' }); }} className="mb-2 p-2 bg-black/5 rounded-2xl border-r-4 border-white/30 text-[9px] opacity-80 cursor-pointer truncate mx-1">
-                                <p className="font-black">{profilesCache[msg.replyTo.senderId]?.name || 'جاري التحميل...'}</p>
-                                <p>{msg.replyTo.text}</p>
-                            </div>
-                        )}
-                        
-                        <div onClick={(e) => e.stopPropagation()}>
-                        {msg.type === 'image' && (
-                            <div className="relative overflow-hidden rounded-[1.8rem] bg-gray-100 dark:bg-gray-900 border dark:border-gray-800">
-                                {viewedByMe ? (
-                                    <div className="p-8 text-[9px] font-black text-gray-400 text-center italic flex flex-col items-center gap-2">
-                                        <EyeOff className="w-5 h-5 opacity-20" />
-                                        تم استهلاك العرض الواحد
-                                    </div>
-                                ) : (
-                                    <div className="relative group cursor-pointer" onClick={() => setExpandedMedia(msg)}>
-                                        <img src={msg.mediaUrl} className={`max-h-[400px] w-full object-contain select-none pointer-events-none transition-all duration-700 ${msg.viewOnce ? 'blur-[40px] saturate-200 scale-110 opacity-60' : ''}`} loading="lazy" />
-                                        <div className={`absolute inset-0 transition-opacity flex items-center justify-center ${msg.viewOnce ? 'bg-black/20 backdrop-blur-[2px]' : 'bg-black/10 opacity-0 group-hover:opacity-100'}`}>
-                                            {msg.viewOnce ? (
-                                                <div className="bg-white/10 backdrop-blur-3xl rounded-[2rem] p-5 border border-white/20 flex flex-col items-center gap-2 shadow-2xl scale-90 group-hover:scale-100 transition-transform">
-                                                    <Lock className="w-6 h-6 text-white mb-1" />
-                                                    <span className="text-[8px] font-black text-white uppercase tracking-[0.2em] text-center">انقر للعرض<br/>({msg.viewOnceDuration > 0 ? formatTimerDisplay(msg.viewOnceDuration) : 'بدون وقت'})</span>
-                                                </div>
-                                            ) : (
-                                                <Maximize2 className="w-8 h-8 text-white drop-shadow-md" />
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        {msg.type === 'video' && (
-                            <div className="p-0.5">
-                                {viewedByMe ? (
-                                    <div className="p-8 text-[9px] font-black text-gray-400 text-center italic flex flex-col items-center gap-2 bg-gray-100 dark:bg-gray-900 rounded-[1.8rem]">
-                                    <EyeOff className="w-5 h-5 opacity-20" />
-                                    تم استهلاك العرض الواحد (فيديو)
-                                    </div>
-                                ) : msg.viewOnce ? (
-                                    <div 
-                                        className="relative group cursor-pointer overflow-hidden rounded-[1.8rem] bg-gray-100 dark:bg-gray-900 border dark:border-gray-700" 
-                                        onClick={() => setExpandedMedia(msg)}
-                                    >
-                                        <div className="aspect-video w-full flex items-center justify-center bg-black/20 backdrop-blur-xl">
-                                            <Video className="w-8 h-8 text-white/20" />
-                                        </div>
-                                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                                            <div className="bg-white/10 backdrop-blur-3xl rounded-[2rem] p-5 border border-white/20 flex flex-col items-center gap-2 shadow-2xl scale-90 group-hover:scale-100 transition-transform">
-                                                <Lock className="w-6 h-6 text-white mb-1" />
-                                                <span className="text-[8px] font-black text-white uppercase tracking-[0.2em] text-center">انقر لعرض الفيديو<br/>({msg.viewOnceDuration > 0 ? formatTimerDisplay(msg.viewOnceDuration) : 'بدون وقت'})</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <AdvancedVideoPlayer src={msg.mediaUrl} fileName={msg.text} />
-                                )}
-                            </div>
-                        )}
-                        {msg.type === 'audio' && <WaveformAudioPlayer src={msg.mediaUrl} onPlay={() => {}} />}
                         </div>
+                    );
+                }
 
-                        {msg.text && <p className={`whitespace-pre-wrap leading-relaxed px-3 ${msg.type !== 'text' ? 'mt-3 text-[10px] font-black opacity-80' : 'mt-1'}`}>{renderText(msg.text)}</p>}
+                const isMe = msg.senderId === getCurrentUid();
+                const viewedByMe = msg.viewOnce && msg.viewedBy?.[getCurrentUid()!];
+                const readersCount = (isMe && msg.readBy) ? Object.keys(msg.readBy).filter(id => id !== msg.senderId).length : 0;
+                
+                const senderProfile = profilesCache[msg.senderId] || { name: 'جاري التحميل...', photo: '' };
+
+                const bubbleTailClass = dir === 'rtl' 
+                  ? (isMe ? 'rounded-tr-none' : 'rounded-tl-none') 
+                  : (isMe ? 'rounded-tl-none' : 'rounded-tr-none');
+
+                return (
+                  <div key={msg.id} id={`msg-${msg.id}`} className={`flex w-full ${isMe ? 'justify-start' : 'justify-end'}`}>
+                    <div className={`flex items-end gap-2 max-w-[90%] ${isMe ? 'flex-row' : 'flex-row-reverse'}`}>
+                        <img 
+                            src={senderProfile.photo || `https://api.dicebear.com/7.x/identicon/svg?seed=${msg.senderId}`}
+                            alt={senderProfile.name}
+                            loading="lazy"
+                            className="w-7 h-7 rounded-full object-cover shrink-0 cursor-pointer border border-white/50 shadow-sm bg-gray-100 hover:scale-110 transition-transform"
+                            onClick={(e) => { e.stopPropagation(); onNavigate('public-profile', { user_id: msg.senderId }); }}
+                        />
                         
-                        <div className="flex items-center justify-end gap-1 mt-1 px-2 opacity-40 text-[7px] font-black">
-                            {isMe && readersCount > 0 && (
-                                <span className={`flex items-center gap-0.5 ${readersCount > 0 ? 'text-blue-300' : ''}`}>
-                                    <Eye className="w-2 h-2" />
-                                    {readersCount}
+                        <div className="flex flex-col">
+                            {!isMe && chat.type === 'group' && (
+                                <span 
+                                    onClick={(e) => { e.stopPropagation(); onNavigate('public-profile', { user_id: msg.senderId }); }}
+                                    className="text-[9px] font-black text-gray-400 mb-0.5 px-2 cursor-pointer hover:text-primary transition-colors text-right"
+                                >
+                                    {senderProfile.name}
                                 </span>
                             )}
-                            <span className="dir-ltr">{new Date(msg.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
-                            {isMe && <Check className={`w-2.5 h-2.5 ${readersCount > 0 ? 'text-blue-300' : ''}`} />}
-                        </div>
-                        
-                        {msg.reactions && Object.keys(msg.reactions).length > 0 && (
-                            <div onClick={(e) => { e.stopPropagation(); setShowReactionsDetail(msg.reactions); }} className="flex gap-1 absolute -bottom-3 right-3 flex-row-reverse bg-white dark:bg-gray-700 rounded-full px-2 py-0.5 shadow-xl border border-gray-100 dark:border-gray-600 animate-scale-in cursor-pointer hover:scale-110 transition-transform">
-                                {Object.values(msg.reactions).slice(0, 3).map((r: any, i) => (<span key={i} className="text-[10px]">{r.emoji}</span>))}
+
+                            <div 
+                                className={`relative p-1.5 rounded-[2rem] shadow-sm text-sm group ${bubbleTailClass} ${isMe ? 'bg-primary text-white' : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-white border border-gray-100 dark:border-gray-700'}`}
+                                onClick={() => setActiveMessageMenu(msg)}
+                            >
+                            {msg.replyTo && (
+                                <div onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${msg.replyTo.id}`)?.scrollIntoView({ behavior: 'smooth' }); }} className="mb-2 p-2 bg-black/5 rounded-2xl border-r-4 border-white/30 text-[9px] opacity-80 cursor-pointer truncate mx-1">
+                                    <p className="font-black">{profilesCache[msg.replyTo.senderId]?.name || 'جاري التحميل...'}</p>
+                                    <p>{msg.replyTo.text}</p>
+                                </div>
+                            )}
+                            
+                            <div onClick={(e) => e.stopPropagation()}>
+                            {msg.type === 'image' && (
+                                <div className="relative overflow-hidden rounded-[1.8rem] bg-gray-100 dark:bg-gray-900 border dark:border-gray-800">
+                                    {viewedByMe ? (
+                                        <div className="p-8 text-[9px] font-black text-gray-400 text-center italic flex flex-col items-center gap-2">
+                                            <EyeOff className="w-5 h-5 opacity-20" />
+                                            تم استهلاك العرض الواحد
+                                        </div>
+                                    ) : (
+                                        <div className="relative group cursor-pointer" onClick={() => setExpandedMedia(msg)}>
+                                            <img src={msg.mediaUrl} className={`max-h-[400px] w-full object-contain select-none pointer-events-none transition-all duration-700 ${msg.viewOnce ? 'blur-[40px] saturate-200 scale-110 opacity-60' : ''}`} loading="lazy" />
+                                            <div className={`absolute inset-0 transition-opacity flex items-center justify-center ${msg.viewOnce ? 'bg-black/20 backdrop-blur-[2px]' : 'bg-black/10 opacity-0 group-hover:opacity-100'}`}>
+                                                {msg.viewOnce ? (
+                                                    <div className="bg-white/10 backdrop-blur-3xl rounded-[2rem] p-5 border border-white/20 flex flex-col items-center gap-2 shadow-2xl scale-90 group-hover:scale-100 transition-transform">
+                                                        <Lock className="w-6 h-6 text-white mb-1" />
+                                                        <span className="text-[8px] font-black text-white uppercase tracking-[0.2em] text-center">انقر للعرض<br/>({msg.viewOnceDuration > 0 ? formatTimerDisplay(msg.viewOnceDuration) : 'بدون وقت'})</span>
+                                                    </div>
+                                                ) : (
+                                                    <Maximize2 className="w-8 h-8 text-white drop-shadow-md" />
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {msg.type === 'video' && (
+                                <div className="p-0.5">
+                                    {viewedByMe ? (
+                                        <div className="p-8 text-[9px] font-black text-gray-400 text-center italic flex flex-col items-center gap-2 bg-gray-100 dark:bg-gray-900 rounded-[1.8rem]">
+                                        <EyeOff className="w-5 h-5 opacity-20" />
+                                        تم استهلاك العرض الواحد (فيديو)
+                                        </div>
+                                    ) : msg.viewOnce ? (
+                                        <div 
+                                            className="relative group cursor-pointer overflow-hidden rounded-[1.8rem] bg-gray-100 dark:bg-gray-900 border dark:border-gray-700" 
+                                            onClick={() => setExpandedMedia(msg)}
+                                        >
+                                            <div className="aspect-video w-full flex items-center justify-center bg-black/20 backdrop-blur-xl">
+                                                <Video className="w-8 h-8 text-white/20" />
+                                            </div>
+                                            <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                                                <div className="bg-white/10 backdrop-blur-3xl rounded-[2rem] p-5 border border-white/20 flex flex-col items-center gap-2 shadow-2xl scale-90 group-hover:scale-100 transition-transform">
+                                                    <Lock className="w-6 h-6 text-white mb-1" />
+                                                    <span className="text-[8px] font-black text-white uppercase tracking-[0.2em] text-center">انقر لعرض الفيديو<br/>({msg.viewOnceDuration > 0 ? formatTimerDisplay(msg.viewOnceDuration) : 'بدون وقت'})</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <AdvancedVideoPlayer src={msg.mediaUrl} fileName={msg.text} />
+                                    )}
+                                </div>
+                            )}
+                            {msg.type === 'audio' && <WaveformAudioPlayer src={msg.mediaUrl} onPlay={() => {}} />}
                             </div>
-                        )}
+
+                            {msg.text && <p className={`whitespace-pre-wrap leading-relaxed px-3 ${msg.type !== 'text' ? 'mt-3 text-[10px] font-black opacity-80' : 'mt-1'}`}>{renderText(msg.text)}</p>}
+                            
+                            <div className="flex items-center justify-end gap-1 mt-1 px-2 opacity-40 text-[7px] font-black">
+                                {isMe && readersCount > 0 && (
+                                    <span className={`flex items-center gap-0.5 ${readersCount > 0 ? 'text-blue-300' : ''}`}>
+                                        <Eye className="w-2 h-2" />
+                                        {readersCount}
+                                    </span>
+                                )}
+                                <span className="dir-ltr">{new Date(msg.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
+                                {isMe && <Check className={`w-2.5 h-2.5 ${readersCount > 0 ? 'text-blue-300' : ''}`} />}
+                            </div>
+                            
+                            {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                                <div onClick={(e) => { e.stopPropagation(); setShowReactionsDetail(msg.reactions); }} className="flex gap-1 absolute -bottom-3 right-3 flex-row-reverse bg-white dark:bg-gray-700 rounded-full px-2 py-0.5 shadow-xl border border-gray-100 dark:border-gray-600 animate-scale-in cursor-pointer hover:scale-110 transition-transform">
+                                    {Object.values(msg.reactions).slice(0, 3).map((r: any, i) => (<span key={i} className="text-[10px]">{r.emoji}</span>))}
+                                </div>
+                            )}
+                            </div>
                         </div>
                     </div>
-                </div>
-              </div>
-            );
-          })}
+                  </div>
+                );
+              })}
+            </>
+          )}
           <div ref={messagesEndRef}></div>
         </div>
 
@@ -1847,30 +2091,111 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
 
         {/* Join Group Modal */}
         {showJoinModal && (
-            <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-fade-in">
-                <div className="bg-white dark:bg-gray-900 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl relative border-t-8 border-primary">
-                    <button onClick={() => setShowJoinModal(false)} className="absolute top-4 left-4 p-2 bg-gray-50 dark:bg-gray-800 rounded-full"><X className="w-4 h-4" /></button>
-                    <div className="text-center mb-6">
-                        <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center text-primary mx-auto mb-4"><DoorOpen className="w-8 h-8" /></div>
-                        <h3 className="text-xl font-black text-gray-800 dark:text-white">انضمام لمجموعة</h3>
-                        <p className="text-xs text-gray-500 font-bold mt-1">أدخل كود الدعوة المكون من 8 رموز</p>
-                    </div>
-                    <input 
-                        type="text" 
-                        value={inviteCodeInput} 
-                        onChange={e => setInviteCodeInput(e.target.value.toUpperCase())} 
-                        className="w-full p-4 bg-gray-50 dark:bg-gray-800 rounded-2xl text-center text-xl font-black tracking-[0.2em] border-none outline-none focus:ring-2 focus:ring-primary/20 mb-6 uppercase" 
-                        placeholder="CODE123" 
-                        maxLength={8}
-                    />
-                    <button 
-                        onClick={handleJoinGroupByCode}
-                        disabled={joinLoading || inviteCodeInput.length < 4}
-                        className="w-full py-4 bg-primary text-white rounded-2xl font-black shadow-xl flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                        {joinLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
-                        <span>تأكيد الانضمام</span>
-                    </button>
+            <div className="fixed inset-0 z-[700] bg-black/80 backdrop-blur-md flex items-center justify-center p-6 animate-fade-in">
+                <div className="bg-white dark:bg-gray-900 w-full max-w-md rounded-[3rem] p-0 shadow-2xl relative border border-white/10 overflow-hidden">
+                    <button onClick={() => { setShowJoinModal(false); setGroupPreview(null); setInviteCodeInput(''); }} className="absolute top-4 left-4 p-2 bg-black/5 dark:bg-white/5 rounded-full z-10"><X className="w-4 h-4 text-gray-400" /></button>
+                    
+                    {!groupPreview ? (
+                        <div className="p-8">
+                            <div className="text-center mb-8">
+                                <div className="w-20 h-20 bg-primary/10 rounded-[2rem] flex items-center justify-center text-primary mx-auto mb-4 rotate-3"><DoorOpen className="w-10 h-10" /></div>
+                                <h3 className="text-2xl font-black text-gray-800 dark:text-white">انضمام لمجموعة</h3>
+                                <p className="text-xs text-gray-500 font-bold mt-2">أدخل كود الدعوة المكون من 8 رموز للبحث عن المجموعة</p>
+                            </div>
+                            <div className="space-y-6">
+                                <input 
+                                    type="text" 
+                                    value={inviteCodeInput} 
+                                    onChange={e => setInviteCodeInput(e.target.value.toUpperCase())} 
+                                    className="w-full p-5 bg-gray-50 dark:bg-gray-800 rounded-[1.8rem] text-center text-2xl font-black tracking-[0.3em] border-2 border-transparent focus:border-primary/30 outline-none transition-all uppercase" 
+                                    placeholder="CODE123" 
+                                    maxLength={8}
+                                />
+                                <button 
+                                    onClick={handleSearchGroupByCode}
+                                    disabled={joinLoading || inviteCodeInput.length < 4}
+                                    className="w-full py-5 bg-primary text-white rounded-[1.8rem] font-black shadow-xl shadow-primary/20 flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50"
+                                >
+                                    {joinLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Search className="w-6 h-6" />}
+                                    <span>ابحث عن المجموعة</span>
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="animate-slide-up">
+                            <div className="relative h-40">
+                                <img src={groupPreview.metadata?.icon} className="w-full h-full object-cover blur-sm opacity-30" />
+                                <div className="absolute inset-0 bg-gradient-to-b from-transparent to-white dark:to-gray-900"></div>
+                                <div className="absolute -bottom-10 right-8">
+                                    <img src={groupPreview.metadata?.icon} className="w-24 h-24 rounded-[2.5rem] border-4 border-white dark:border-gray-900 shadow-2xl object-cover" />
+                                </div>
+                            </div>
+                            <div className="p-8 pt-12 space-y-6">
+                                <div className="text-right">
+                                    <div className="flex items-center justify-end gap-2 mb-1">
+                                        <h3 className="text-2xl font-black text-gray-800 dark:text-white">{groupPreview.metadata?.name}</h3>
+                                        {groupPreview.settings?.password && <Lock className="w-4 h-4 text-primary" />}
+                                    </div>
+                                    <p className="text-xs text-gray-500 font-bold leading-relaxed">{groupPreview.metadata?.description || 'لا يوجد وصف متاح لهذه المجموعة'}</p>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-2xl text-center border border-gray-100 dark:border-gray-800">
+                                        <p className="text-[10px] font-black text-gray-400 uppercase mb-1">الأعضاء</p>
+                                        <p className="text-xl font-black text-primary">{Object.keys(groupPreview.members || {}).length}</p>
+                                    </div>
+                                    <div className="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-2xl text-center border border-gray-100 dark:border-gray-800">
+                                        <p className="text-[10px] font-black text-gray-400 uppercase mb-1">التصنيف</p>
+                                        <p className="text-xs font-black text-gray-800 dark:text-white">{groupPreview.metadata?.category === 'academic' ? 'أكاديمية' : 'ترفيهية'}</p>
+                                    </div>
+                                </div>
+
+                                {groupPreview.mutualFriends?.length > 0 && (
+                                    <div className="space-y-3">
+                                        <p className="text-[10px] font-black text-primary uppercase tracking-widest text-right">أصدقاء متواجدون هنا ({groupPreview.mutualFriends.length})</p>
+                                        <div className="flex flex-row-reverse gap-2 overflow-x-auto no-scrollbar pb-1">
+                                            {groupPreview.mutualFriends.map((f: any) => (
+                                                <div key={f.id} className="flex flex-col items-center gap-1 shrink-0">
+                                                    <img src={f.avatar} className="w-10 h-10 rounded-xl object-cover border-2 border-primary/20" />
+                                                    <span className="text-[8px] font-bold text-gray-400 max-w-[50px] truncate">{f.name.split(' ')[0]}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {groupPreview.settings?.password && (
+                                    <div className="space-y-2 animate-pulse">
+                                        <p className="text-[10px] font-black text-red-500 text-right uppercase tracking-widest">هذه المجموعة مقفلة بكلمة سر</p>
+                                        <input 
+                                            type="password" 
+                                            value={joinPasswordInput} 
+                                            onChange={e => setJoinPasswordInput(e.target.value)} 
+                                            placeholder="أدخل كلمة السر هنا..." 
+                                            className="w-full p-4 bg-red-50 dark:bg-red-900/10 rounded-2xl text-right text-xs font-bold border border-red-100 dark:border-red-900/30 outline-none focus:ring-1 focus:ring-red-500/30"
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="flex gap-3 pt-2">
+                                    <button 
+                                        onClick={handleConfirmJoin}
+                                        disabled={joinLoading || (groupPreview.settings?.password && !joinPasswordInput)}
+                                        className="flex-[2] py-5 bg-gray-900 text-white rounded-[1.8rem] font-black shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50"
+                                    >
+                                        {joinLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5 text-primary" />}
+                                        <span>تأكيد الانضمام للمجموعة</span>
+                                    </button>
+                                    <button 
+                                        onClick={() => setGroupPreview(null)}
+                                        className="flex-1 py-5 bg-gray-100 dark:bg-gray-800 text-gray-500 rounded-[1.8rem] font-black text-xs active:scale-95 transition-all"
+                                    >
+                                        إلغاء
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         )}
@@ -1886,9 +2211,13 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
       else if (activeTab === 'friends') baseList = friendsList;
       else if (activeTab === 'groups_filter') {
           // التعديل رقم (86): فرز المجموعات
-          baseList = conversations.filter(c => c.type === 'group');
-          if (groupsFilter === 'mine') baseList = baseList.filter(c => c.createdBy === getCurrentUid());
-          else if (groupsFilter === 'joined') baseList = baseList.filter(c => c.createdBy !== getCurrentUid());
+          if (groupsFilter === 'all') {
+              baseList = allPublicGroups;
+          } else {
+              baseList = conversations.filter(c => c.type === 'group');
+              if (groupsFilter === 'mine') baseList = baseList.filter(c => c.createdBy === getCurrentUid());
+              else if (groupsFilter === 'joined') baseList = baseList.filter(c => c.createdBy !== getCurrentUid());
+          }
       }
 
       if (activeTab === 'inbox' || activeTab === 'groups_filter') {
@@ -1959,7 +2288,13 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
         {loading ? <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-primary" /></div> : (
             getDisplayList().map(c => (
                 <div key={c.id} className="relative group/item">
-                    <div onClick={() => (activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') ? setSelectedChat(c.id) : handleStartPrivateChat(c)} className={`flex items-center gap-4 p-4 rounded-[2rem] hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer border border-transparent hover:border-primary/10 transition-all group shadow-sm bg-white dark:bg-gray-900 relative ${c.isArchived ? 'opacity-60 grayscale-[0.5]' : ''}`}>
+                    <div onClick={() => {
+                        if (groupsFilter === 'all' && !c.isMember) {
+                            setShowJoinModal(true);
+                        } else {
+                            (activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') ? setSelectedChat(c.id) : handleStartPrivateChat(c)
+                        }
+                    }} className={`flex items-center gap-4 p-4 rounded-[2rem] hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer border border-transparent hover:border-primary/10 transition-all group shadow-sm bg-white dark:bg-gray-900 relative ${c.isArchived ? 'opacity-60 grayscale-[0.5]' : ''}`}>
                         <img src={c.avatar || `https://api.dicebear.com/7.x/identicon/svg?seed=${c.id}`} className="w-14 h-14 rounded-2xl object-cover border-2 border-white dark:border-gray-700 shadow-md group-hover:rotate-3 transition-transform" />
                         <div className="flex-1 text-start">
                             <div className="flex items-center gap-1.5">
@@ -1973,24 +2308,37 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                                 )}
                             </div>
                             <div className="text-[10px] text-gray-400 truncate font-bold flex items-center gap-1">
-                                {c.hasMention && <AtSign className="w-2.5 h-2.5 text-primary" />}
-                                {(activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') && c.isMine && (
-                                    <span className="flex items-center gap-0.5 ml-1">
-                                        {c.type === 'group' ? (
-                                            <>
-                                                <Eye className={`w-3 h-3 ${c.readCount > 0 ? 'text-blue-500' : 'text-gray-300'}`} />
-                                                <span className={`text-[8px] ${c.readCount > 0 ? 'text-blue-500' : 'text-gray-400'}`}>{c.readCount}</span>
-                                            </>
-                                        ) : (
-                                            <CheckCircle2 className={`w-3 h-3 ${c.isRead ? 'text-blue-500' : 'text-gray-300'}`} />
-                                        )}
+                                {groupsFilter === 'all' && !c.isMember ? (
+                                    <span className="text-primary font-black flex items-center gap-1">
+                                        <Plus className="w-3 h-3" />
+                                        انقر للانضمام للمجموعة
                                     </span>
+                                ) : (
+                                    <>
+                                        {c.hasMention && <AtSign className="w-2.5 h-2.5 text-primary" />}
+                                        {(activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') && c.isMine && (
+                                            <span className="flex items-center gap-0.5 ml-1">
+                                                {c.type === 'group' ? (
+                                                    <>
+                                                        <Eye className={`w-3 h-3 ${c.readCount > 0 ? 'text-blue-500' : 'text-gray-300'}`} />
+                                                        <span className={`text-[8px] ${c.readCount > 0 ? 'text-blue-500' : 'text-gray-400'}`}>{c.readCount}</span>
+                                                    </>
+                                                ) : (
+                                                    <CheckCircle2 className={`w-3 h-3 ${c.isRead ? 'text-blue-500' : 'text-gray-300'}`} />
+                                                )}
+                                            </span>
+                                        )}
+                                        <span className="truncate">{(activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') ? c.message : c.role || `@${c.username}`}</span>
+                                    </>
                                 )}
-                                <span className="truncate">{(activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') ? c.message : c.role || `@${c.username}`}</span>
                             </div>
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                            {(activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') ? (
+                            {groupsFilter === 'all' && !c.isMember ? (
+                                <div className="p-2 bg-primary text-white rounded-xl shadow-lg shadow-primary/20">
+                                    <Plus className="w-4 h-4" />
+                                </div>
+                            ) : (activeTab === 'inbox' || activeTab === 'requests' || activeTab === 'groups_filter') ? (
                                 <>
                                     <span className="text-[9px] text-gray-300 font-black">{new Date(c.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
                                     <div className="p-1 rounded-lg bg-gray-50 dark:bg-gray-800 shadow-inner">

@@ -29,6 +29,10 @@ const CourseSyllabusPage: React.FC<CourseSyllabusPageProps> = ({
   const [projects, setProjects] = useState<any[]>([]);
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [resources, setResources] = useState<any[]>([]);
+  const [schedule, setSchedule] = useState<any[]>([]);
+  const [lectures, setLectures] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [summaries, setSummaries] = useState<any[]>([]);
   
   const [loading, setLoading] = useState(true);
 
@@ -51,6 +55,8 @@ const CourseSyllabusPage: React.FC<CourseSyllabusPageProps> = ({
         setLoading(true);
         
         let subjectsRef;
+        const hubId = subjectData.parentId || subjectData.grade || subjectData.num_hub;
+        const ctxId = hubId?.startsWith('1') ? 'primary' : hubId?.startsWith('2') ? 'intermediate' : hubId?.startsWith('3') ? 'secondary' : 'university';
 
         // 1. Determine Path based on Type
         if (subjectData.type === 'learner' && subjectData.categoryId && subjectData.trackId) {
@@ -79,7 +85,9 @@ const CourseSyllabusPage: React.FC<CourseSyllabusPageProps> = ({
                         const unitList = Object.entries(data.structure.units).map(([k, v]: [string, any]) => ({
                             id: k,
                             ...v,
-                            type: 'unit'
+                            type: 'unit',
+                            subjectId: subjectData.id,
+                            contextId: 'learner'
                         }));
                         setLessons(unitList);
                     } else {
@@ -92,21 +100,56 @@ const CourseSyllabusPage: React.FC<CourseSyllabusPageProps> = ({
                     } else { setProjects([]); }
 
                     // Map Quizzes
+                    let quizList: any[] = [];
                     if (data.quizzes) {
-                        setQuizzes(Object.entries(data.quizzes).map(([k, v]: [string, any]) => ({ id: k, ...v })));
-                    } else { setQuizzes([]); }
+                        quizList = Object.entries(data.quizzes).map(([k, v]: [string, any]) => ({ id: k, ...v }));
+                    }
+
+                    // Include Local Quizzes
+                    try {
+                        const localQuizzes = JSON.parse(localStorage.getItem('local_quizzes') || '[]');
+                        const filteredLocal = localQuizzes.filter((lq: any) => 
+                            lq.subjectId === subjectData.id || 
+                            (lq.additionalMetadata && lq.additionalMetadata.subjectId === subjectData.id)
+                        );
+                        const firebaseIds = new Set(quizList.map(q => q.id));
+                        filteredLocal.forEach((lq: any) => {
+                            if (!firebaseIds.has(lq.id)) {
+                                quizList.push({ ...lq, isLocal: true });
+                            }
+                        });
+                    } catch (e) {}
+                    setQuizzes(quizList);
 
                     // Map Resources
                     if (data.resources) {
                         setResources(Object.entries(data.resources).map(([k, v]: [string, any]) => ({ id: k, ...v })));
                     } else { setResources([]); }
+
+                    // Map New Content Types
+                    if (data.schedule) setSchedule(Object.entries(data.schedule).map(([k, v]: [string, any]) => ({ id: k, ...v })));
+                    else setSchedule([]);
+                    
+                    if (data.lectures) setLectures(Object.entries(data.lectures).map(([k, v]: [string, any]) => ({ id: k, ...v, type: 'video' })));
+                    else setLectures([]);
+
+                    if (data.documents) setDocuments(Object.entries(data.documents).map(([k, v]: [string, any]) => ({ id: k, ...v, type: 'pdf' })));
+                    else setDocuments([]);
+
+                    if (data.summaries) setSummaries(Object.entries(data.summaries).map(([k, v]: [string, any]) => ({ id: k, ...v, type: 'pdf' })));
+                    else setSummaries([]);
                     
                     setAssignments([]); // Clear standard assignments if any
 
                 } else {
                     // --- Handle Standard School/Uni Structure ---
                     if (data.lessons) {
-                        setLessons(Object.entries(data.lessons).map(([k, v]: [string, any]) => ({ id: k, ...v })));
+                        setLessons(Object.entries(data.lessons).map(([k, v]: [string, any]) => ({ 
+                            id: k, 
+                            ...v, 
+                            subjectId: subjectData.id, 
+                            contextId: ctxId 
+                        })));
                     } else { setLessons([]); }
 
                     if (data.assignments) {
@@ -294,6 +337,95 @@ const CourseSyllabusPage: React.FC<CourseSyllabusPageProps> = ({
       </div>
 
       <div className="px-4 space-y-6 mt-8">
+
+        {/* --- Schedule Section --- */}
+        {schedule.length > 0 && (
+            <div className="bg-gradient-to-r from-purple-500 to-indigo-600 rounded-[2rem] p-6 text-white shadow-lg relative overflow-hidden">
+                <div className="relative z-10 flex items-center justify-between">
+                    <div>
+                        <div className="flex items-center gap-2 mb-2">
+                             <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm"><Clock className="w-5 h-5" /></div>
+                             <h3 className="font-black text-sm">الجدول الدراسي</h3>
+                        </div>
+                        <p className="text-[10px] text-white/80 font-medium max-w-[80%]">تابع مواعيد المحاضرات والأنشطة</p>
+                    </div>
+                    {schedule[0].url && (
+                        <a href={schedule[0].url} target="_blank" rel="noreferrer" className="bg-white text-purple-600 px-4 py-2 rounded-xl text-xs font-black shadow-lg hover:scale-105 transition-transform flex items-center gap-2">
+                            <span>عرض الجدول</span>
+                            <ExternalLink className="w-3 h-3" />
+                        </a>
+                    )}
+                </div>
+                <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+            </div>
+        )}
+
+        {/* --- Video Lectures --- */}
+        {lectures.length > 0 && (
+            <div className="space-y-3">
+                <h3 className="font-black text-gray-800 text-sm px-2 flex items-center gap-2">
+                    <Video className="w-4 h-4 text-red-500" />
+                    المحاضرات المصورة
+                </h3>
+                <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 px-1">
+                    {lectures.map(lecture => (
+                        <div 
+                            key={lecture.id}
+                            onClick={() => openResource(lecture)}
+                            className="min-w-[140px] w-[140px] bg-white rounded-2xl p-3 border border-gray-100 shadow-sm group cursor-pointer hover:border-red-200 transition-all"
+                        >
+                            <div className="w-full h-24 bg-gray-100 rounded-xl mb-3 overflow-hidden relative">
+                                <div className="absolute inset-0 flex items-center justify-center bg-black/10 group-hover:bg-black/20 transition-colors">
+                                    <PlayCircle className="w-8 h-8 text-white drop-shadow-md" />
+                                </div>
+                                {lecture.image ? <img src={lecture.image} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-red-50 flex items-center justify-center"><Video className="w-8 h-8 text-red-200" /></div>}
+                            </div>
+                            <h4 className="font-black text-[10px] text-gray-800 line-clamp-2 leading-relaxed group-hover:text-red-600">{lecture.title}</h4>
+                            <p className="text-[9px] text-gray-400 mt-1 line-clamp-1">{lecture.duration || 'فيديو'}</p>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        )}
+
+        {/* --- Documents & Summaries --- */}
+        {(documents.length > 0 || summaries.length > 0) && (
+            <div className="grid grid-cols-2 gap-3">
+                {documents.length > 0 && (
+                    <div className="bg-blue-50/50 p-4 rounded-[2rem] border border-blue-100">
+                        <div className="flex items-center gap-2 mb-3">
+                            <FileText className="w-4 h-4 text-blue-600" />
+                            <h3 className="font-black text-xs text-blue-800">المستندات</h3>
+                        </div>
+                        <div className="space-y-2">
+                            {documents.map(doc => (
+                                <div key={doc.id} onClick={() => openResource(doc)} className="bg-white p-2.5 rounded-xl flex items-center gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all">
+                                    <div className="p-1.5 bg-blue-50 rounded-lg text-blue-500"><FileText className="w-3 h-3" /></div>
+                                    <span className="text-[9px] font-bold text-gray-700 truncate flex-1">{doc.title}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+                
+                {summaries.length > 0 && (
+                    <div className="bg-yellow-50/50 p-4 rounded-[2rem] border border-yellow-100">
+                        <div className="flex items-center gap-2 mb-3">
+                            <FileText className="w-4 h-4 text-yellow-600" />
+                            <h3 className="font-black text-xs text-yellow-800">الملخصات</h3>
+                        </div>
+                        <div className="space-y-2">
+                            {summaries.map(sum => (
+                                <div key={sum.id} onClick={() => openResource(sum)} className="bg-white p-2.5 rounded-xl flex items-center gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all">
+                                    <div className="p-1.5 bg-yellow-50 rounded-lg text-yellow-500"><FileText className="w-3 h-3" /></div>
+                                    <span className="text-[9px] font-bold text-gray-700 truncate flex-1">{sum.title}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+        )}
         
         {/* Units / Lessons List */}
         <div className="bg-white rounded-[2rem] border border-gray-100 overflow-hidden shadow-sm transition-all hover:shadow-md">
