@@ -5,6 +5,7 @@ import { ArrowRight, Search, Heart, MessageSquare, Share2, MoreHorizontal, PenSq
 import ReportDialog, { ReportType } from './ReportDialog';
 import { ref, push, set, onValue, remove, serverTimestamp, update } from 'firebase/database';
 import { db } from '../firebase';
+import { telegramService } from '../services/telegramService';
 
 interface CommunityPageProps {
   onBack: () => void;
@@ -49,31 +50,22 @@ const CommunityPage: React.FC<CommunityPageProps> = ({ onBack, userData }) => {
 
     setUploading(true);
     const botToken = '8300515932:AAFOj6scD2bqKamDbII87hTANq1PTzJZZmU';
-    const chatId = '1086351274';
     const isVideo = file.type.startsWith('video');
 
-    const formData = new FormData();
-    formData.append('chat_id', chatId);
-    formData.append(isVideo ? 'video' : 'photo', file);
-
     try {
-        const method = isVideo ? 'sendVideo' : 'sendPhoto';
-        const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
-            method: 'POST',
-            body: formData
-        });
-        const data = await response.json();
-
-        if (data.ok) {
-            const fileId = isVideo ? data.result.video.file_id : data.result.photo[data.result.photo.length - 1].file_id;
-            const fileInfoRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
-            const fileRes = await fileInfoRes.json();
+        const response = isVideo 
+            ? await telegramService.sendVideo('1086351274', file, botToken)
+            : await telegramService.sendPhoto('1086351274', file, botToken);
+        
+        if (response.ok) {
+            const fileId = isVideo ? response.result.video.file_id : response.result.photo[response.result.photo.length - 1].file_id;
+            const fileRes = await telegramService.getFile(fileId, botToken);
             
             if (fileRes.ok) {
                 setPendingMedia({
                     url: `https://api.telegram.org/file/bot${botToken}/${fileRes.result.file_path}`,
                     type: isVideo ? 'video' : 'image',
-                    message_id: data.result.message_id
+                    message_id: response.result.message_id
                 });
             }
         }
@@ -128,7 +120,7 @@ const CommunityPage: React.FC<CommunityPageProps> = ({ onBack, userData }) => {
         // 1. حذف الميديا من تيليجرام إذا وجدت
         if (post.tgMessageId) {
             try {
-                await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage?chat_id=${chatId}&message_id=${post.tgMessageId}`);
+                await telegramService.deleteMessage(chatId, post.tgMessageId, botToken);
                 console.log("File deleted from Telegram");
             } catch (tgErr) {
                 console.warn("Could not delete from Telegram", tgErr);

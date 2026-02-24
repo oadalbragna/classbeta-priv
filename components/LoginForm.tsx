@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, LogIn, AlertCircle, ShieldCheck, Building2, School, GraduationCap, ChevronLeft, ArrowRight, Lock, User, RefreshCw, Briefcase } from 'lucide-react';
 import { 
-  db, 
+  db, auth, signInWithEmailAndPassword,
   ref, get, query, orderByChild, equalTo, onValue, set, serverTimestamp 
 } from '../firebase';
 import ForgotPasswordDialog from './ForgotPasswordDialog';
@@ -96,23 +96,50 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onRegisterClick, onBanDe
     setLoading(true);
     setError('');
     try {
+      let targetEmail = email.toLowerCase().trim();
       const usersRef = ref(db, 'users/profiles');
-      const emailQuery = query(usersRef, orderByChild('user_email'), equalTo(email.toLowerCase().trim()));
-      let snapshot = await get(emailQuery);
-      if (!snapshot.exists()) snapshot = await get(query(usersRef, orderByChild('username'), equalTo(email.toLowerCase().trim())));
-      if (snapshot.exists()) {
-        const uid = Object.keys(snapshot.val())[0];
-        const userData = snapshot.val()[uid];
-        if (userData.password === password) {
-          if (userData.is_user_ban === "true") {
-            onBanDetected?.({ type: userData.is_user_ban_type, expiry: userData.is_user_ban_exp });
-            return;
-          }
-          localStorage.setItem('classedu_user', JSON.stringify({ uid, type: userData.account_type }));
-          onLogin?.(userData);
-        } else setError('كلمة المرور غير صحيحة');
-      } else setError('الحساب غير موجود');
-    } catch (err) { setError('خطأ في تسجيل الدخول'); } finally { setLoading(false); }
+      
+      // If it's not an email, find the email by username
+      if (!targetEmail.includes('@')) {
+        const usernameQuery = query(usersRef, orderByChild('username'), equalTo(targetEmail));
+        const usernameSnap = await get(usernameQuery);
+        if (usernameSnap.exists()) {
+          const uid = Object.keys(usernameSnap.val())[0];
+          targetEmail = usernameSnap.val()[uid].user_email;
+        } else {
+          setError('الحساب غير موجود');
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 1. Sign in with Firebase Auth
+      const userCredential = await signInWithEmailAndPassword(auth, targetEmail, password);
+      const uid = userCredential.user.uid;
+
+      // 2. Fetch User Profile
+      const userSnap = await get(ref(db, `users/profiles/${uid}`));
+      if (userSnap.exists()) {
+        const userData = userSnap.val();
+        if (userData.is_user_ban === "true") {
+          onBanDetected?.({ type: userData.is_user_ban_type, expiry: userData.is_user_ban_exp });
+          return;
+        }
+        localStorage.setItem('classedu_user', JSON.stringify({ uid, type: userData.account_type }));
+        onLogin?.(userData);
+      } else {
+        setError('تعذر العثور على بيانات الملف الشخصي');
+      }
+    } catch (err: any) { 
+      console.error("Login Error", err);
+      if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+        setError('بيانات الدخول غير صحيحة');
+      } else {
+        setError('خطأ في تسجيل الدخول'); 
+      }
+    } finally { 
+      setLoading(false); 
+    }
   };
 
   const handleUniversityLogin = async (e: React.FormEvent) => {

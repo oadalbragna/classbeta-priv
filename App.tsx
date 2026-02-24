@@ -1,89 +1,93 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { AuthMode, AccountType, InviterData } from './types';
-import AccountSelector from './components/AccountSelector';
-import LoginForm from './components/LoginForm';
-import RegisterForm from './components/RegisterForm';
-import ProfileDashboard from './components/ProfileDashboard';
-import HomePage from './components/HomePage';
-import DocumentsPage from './components/DocumentsPage';
-import ChatPage from './components/ChatPage';
-import EntertainmentPage from './components/EntertainmentPage';
-import TeacherDashboard from './components/TeacherDashboard';
-import TeacherWaitingPage from './components/TeacherWaitingPage';
-import AdminDashboard from './components/AdminDashboard';
-import OwnerDashboard from './components/OwnerDashboard';
-import UniversityDashboard from './components/UniversityDashboard';
-import ParentDashboard from './components/ParentDashboard';
-import SchedulePage from './components/SchedulePage';
-import WalletPage from './components/WalletPage';
-import NotificationsPage from './components/NotificationsPage';
-import LiveClassPage from './components/LiveClassPage';
-import LectureViewPage from './components/LectureViewPage';
-import QuizPage from './components/QuizPage';
-import CourseSyllabusPage from './components/CourseSyllabusPage';
-import UploadLecturePage from './components/UploadLecturePage';
-import StudentManagementPage from './components/StudentManagementPage';
-import CourseMarketPage from './components/CourseMarketPage';
-import AiAssistantPage from './components/AiAssistantPage';
-import CommunityPage from './components/CommunityPage';
-import CreateQuizPage from './components/CreateQuizPage';
-import LeaderboardPage from './components/LeaderboardPage';
-import ProposalsPage from './components/ProposalsPage';
-import AssignmentPage from './components/AssignmentPage';
-import CertificatePage from './components/CertificatePage';
-import CourseDetailsPage from './components/CourseDetailsPage';
-import ScheduleLiveClassPage from './components/ScheduleLiveClassPage';
-import CreateGroupPage from './components/CreateGroupPage';
-import PublicProfilePage from './components/PublicProfilePage';
-import CheckoutPage from './components/CheckoutPage';
-import HelpCenterPage from './components/HelpCenterPage';
-import MyCoursesPage from './components/MyCoursesPage';
-import CreateStoryPage from './components/CreateStoryPage'; 
-import StoryViewerPage from './components/StoryViewerPage';
-import DataEndpointPage from './components/DataEndpointPage';
-import BanNotice from './components/BanNotice';
-import UniversitySelector from './components/UniversitySelector';
-import AddUniversityPage from './components/AddUniversityPage';
-import AddPrivateSchoolPage from './components/AddPrivateSchoolPage';
-import PrivateSchoolNavigator from './components/PrivateSchoolNavigator';
-import PrivateSchoolDashboard from './components/PrivateSchoolDashboard';
-import PrivateSchoolAttendancePage from './components/PrivateSchoolAttendancePage';
-import PrivateSchoolResultsPage from './components/PrivateSchoolResultsPage';
-import PrivateSchoolLiveSetup from './components/PrivateSchoolLiveSetup';
-import PrivateSchoolLiveView from './components/PrivateSchoolLiveView';
-import PrivateSchoolExamSetup from './components/PrivateSchoolExamSetup';
-import PrivateSchoolExamView from './components/PrivateSchoolExamView';
-import PrivateSchoolSummaryCenter from './components/PrivateSchoolSummaryCenter';
-import PrivateSchoolSummaryUpload from './components/PrivateSchoolSummaryUpload';
-import TeacherRatingPage from './components/TeacherRatingPage';
-import StaffManagementPage from './components/StaffManagementPage';
-import ClassroomManagementPage from './components/ClassroomManagementPage';
-import CourseContentManager from './components/CourseContentManager';
-import TeacherCourseManager from './components/TeacherCourseManager';
-import AdminMenu from './components/AdminMenu';
-import BottomNav from './components/BottomNav';
-import IntermediateDashboard from './components/IntermediateDashboard';
-import SecondaryDashboard from './components/SecondaryDashboard';
-import UniversityStudentDashboard from './components/UniversityStudentDashboard';
-import PrimaryDashboard from './components/PrimaryDashboard';
-import EducationalGamesPage from './components/EducationalGamesPage';
-import PrimaryAdminDashboard from './components/PrimaryAdminDashboard';
-import IntermediateAdminDashboard from './components/IntermediateAdminDashboard';
-import SecondaryAdminDashboard from './components/SecondaryAdminDashboard';
-import RewardsStorePage from './components/RewardsStorePage';
-import LearnerDashboard from './components/LearnerDashboard'; 
-import UniversityAdminDashboard from './components/UniversityAdminDashboard'; 
-import AdminLogsPage from './components/AdminLogsPage'; 
-import TelegramBridge from './components/TelegramBridge';
-import FileGateway from './components/FileGateway'; 
-import AppHistoryPage from './components/AppHistoryPage'; 
-import DataManagerPage from './components/DataManagerPage';
-import LearnerAdminDashboard from './components/LearnerAdminDashboard';
-import UniversityControlPanel from './components/UniversityControlPanel';
-import SystemSettingsPage from './components/SystemSettingsPage';
-import UniDashboardAdmin from './components/UniDashboardAdmin';
+
+// Lazy loaded components
+const AccountSelector = lazy(() => import('./components/AccountSelector'));
+const LoginForm = lazy(() => import('./components/LoginForm'));
+const RegisterForm = lazy(() => import('./components/RegisterForm'));
+const ProfileDashboard = lazy(() => import('./components/ProfileDashboard'));
+const HomePage = lazy(() => import('./components/HomePage'));
+const DocumentsPage = lazy(() => import('./components/DocumentsPage'));
+const ChatPage = lazy(() => import('./components/ChatPage'));
+const EntertainmentPage = lazy(() => import('./components/EntertainmentPage'));
+const TeacherDashboard = lazy(() => import('./components/TeacherDashboard'));
+const TeacherWaitingPage = lazy(() => import('./components/TeacherWaitingPage'));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
+const OwnerDashboard = lazy(() => import('./components/OwnerDashboard'));
+const UniversityDashboard = lazy(() => import('./components/UniversityDashboard'));
+const ParentDashboard = lazy(() => import('./components/ParentDashboard'));
+const SchedulePage = lazy(() => import('./components/SchedulePage'));
+const WalletPage = lazy(() => import('./components/WalletPage'));
+const NotificationsPage = lazy(() => import('./components/NotificationsPage'));
+const LiveClassPage = lazy(() => import('./components/LiveClassPage'));
+const LectureViewPage = lazy(() => import('./components/LectureViewPage'));
+const QuizPage = lazy(() => import('./components/QuizPage'));
+const CourseSyllabusPage = lazy(() => import('./components/CourseSyllabusPage'));
+const UploadLecturePage = lazy(() => import('./components/UploadLecturePage'));
+const StudentManagementPage = lazy(() => import('./components/StudentManagementPage'));
+const CourseMarketPage = lazy(() => import('./components/CourseMarketPage'));
+const AiAssistantPage = lazy(() => import('./components/AiAssistantPage'));
+const CommunityPage = lazy(() => import('./components/CommunityPage'));
+const CreateQuizPage = lazy(() => import('./components/CreateQuizPage'));
+const LeaderboardPage = lazy(() => import('./components/LeaderboardPage'));
+const ProposalsPage = lazy(() => import('./components/ProposalsPage'));
+const AssignmentPage = lazy(() => import('./components/AssignmentPage'));
+const CertificatePage = lazy(() => import('./components/CertificatePage'));
+const CourseDetailsPage = lazy(() => import('./components/CourseDetailsPage'));
+const ScheduleLiveClassPage = lazy(() => import('./components/ScheduleLiveClassPage'));
+const CreateGroupPage = lazy(() => import('./components/CreateGroupPage'));
+const PublicProfilePage = lazy(() => import('./components/PublicProfilePage'));
+const CheckoutPage = lazy(() => import('./components/CheckoutPage'));
+const HelpCenterPage = lazy(() => import('./components/HelpCenterPage'));
+const MyCoursesPage = lazy(() => import('./components/MyCoursesPage'));
+const CreateStoryPage = lazy(() => import('./components/CreateStoryPage')); 
+const StoryViewerPage = lazy(() => import('./components/StoryViewerPage'));
+const DataEndpointPage = lazy(() => import('./components/DataEndpointPage'));
+const BanNotice = lazy(() => import('./components/BanNotice'));
+const UniversitySelector = lazy(() => import('./components/UniversitySelector'));
+const AddUniversityPage = lazy(() => import('./components/AddUniversityPage'));
+const AddPrivateSchoolPage = lazy(() => import('./components/AddPrivateSchoolPage'));
+const PrivateSchoolNavigator = lazy(() => import('./components/PrivateSchoolNavigator'));
+const PrivateSchoolDashboard = lazy(() => import('./components/PrivateSchoolDashboard'));
+const PrivateSchoolAttendancePage = lazy(() => import('./components/PrivateSchoolAttendancePage'));
+const PrivateSchoolResultsPage = lazy(() => import('./components/PrivateSchoolResultsPage'));
+const PrivateSchoolLiveSetup = lazy(() => import('./components/PrivateSchoolLiveSetup'));
+const PrivateSchoolLiveView = lazy(() => import('./components/PrivateSchoolLiveView'));
+const PrivateSchoolExamSetup = lazy(() => import('./components/PrivateSchoolExamSetup'));
+const PrivateSchoolExamView = lazy(() => import('./components/PrivateSchoolExamView'));
+const PrivateSchoolSummaryCenter = lazy(() => import('./components/PrivateSchoolSummaryCenter'));
+const PrivateSchoolSummaryUpload = lazy(() => import('./components/PrivateSchoolSummaryUpload'));
+const TeacherRatingPage = lazy(() => import('./components/TeacherRatingPage'));
+const StaffManagementPage = lazy(() => import('./components/StaffManagementPage'));
+const ClassroomManagementPage = lazy(() => import('./components/ClassroomManagementPage'));
+const CourseContentManager = lazy(() => import('./components/CourseContentManager'));
+const TeacherCourseManager = lazy(() => import('./components/TeacherCourseManager'));
+const AdminMenu = lazy(() => import('./components/AdminMenu'));
+const BottomNav = lazy(() => import('./components/BottomNav'));
+const IntermediateDashboard = lazy(() => import('./components/IntermediateDashboard'));
+const SecondaryDashboard = lazy(() => import('./components/SecondaryDashboard'));
+const UniversityStudentDashboard = lazy(() => import('./components/UniversityStudentDashboard'));
+const PrimaryDashboard = lazy(() => import('./components/PrimaryDashboard'));
+const EducationalGamesPage = lazy(() => import('./components/EducationalGamesPage'));
+const PrimaryAdminDashboard = lazy(() => import('./components/PrimaryAdminDashboard'));
+const IntermediateAdminDashboard = lazy(() => import('./components/IntermediateAdminDashboard'));
+const SecondaryAdminDashboard = lazy(() => import('./components/SecondaryAdminDashboard'));
+const RewardsStorePage = lazy(() => import('./components/RewardsStorePage'));
+const LearnerDashboard = lazy(() => import('./components/LearnerDashboard')); 
+const UniversityAdminDashboard = lazy(() => import('./components/UniversityAdminDashboard')); 
+const AdminLogsPage = lazy(() => import('./components/AdminLogsPage')); 
+const TelegramBridge = lazy(() => import('./components/TelegramBridge'));
+const FileGateway = lazy(() => import('./components/FileGateway')); 
+const AppHistoryPage = lazy(() => import('./components/AppHistoryPage')); 
+const DataManagerPage = lazy(() => import('./components/DataManagerPage'));
+const LearnerAdminDashboard = lazy(() => import('./components/LearnerAdminDashboard'));
+const UniversityControlPanel = lazy(() => import('./components/UniversityControlPanel'));
+const SystemSettingsPage = lazy(() => import('./components/SystemSettingsPage'));
+const UniDashboardAdmin = lazy(() => import('./components/UniDashboardAdmin'));
+
 import { ThemeProvider } from './contexts/ThemeContext';
+
 import { db, ref, onValue, set, serverTimestamp, get, update, query, orderByChild, equalTo } from './firebase'; 
 import { Terminal, X, Trash2, RefreshCcw, Loader2, Power, GraduationCap, LogOut, ShieldCheck, ArrowRight } from 'lucide-react';
 
@@ -753,6 +757,13 @@ const AppContent: React.FC = () => {
   // UNLESS we are specifically showing the staff login form to a logged-out user.
   const showMaintenance = systemSettings?.maintenanceMode && !isUserAdmin && !(showStaffLogin && !isLoggedIn);
 
+  const PageLoader = () => (
+    <div className="min-h-[60vh] flex flex-col items-center justify-center p-10 animate-fade-in">
+      <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
+      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">جاري تحميل الصفحة...</p>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-surface dark:bg-gray-950 font-sans flex justify-center items-start transition-colors duration-300" style={{ '--primary-color': BRAND.PRIMARY_COLOR } as any}>
       <DebugMonitor />
@@ -779,40 +790,42 @@ const AppContent: React.FC = () => {
         )}
 
         <div className={`flex-1 relative overflow-y-auto no-scrollbar scroll-smooth ${showBottomNav ? 'pb-20' : 'pb-0'}`}>
-          {showMaintenance ? renderMaintenancePage() : (
-            (isLoggedIn) ? renderContent() : (
-              <div className="h-full flex flex-col justify-center py-10 px-6 bg-white dark:bg-gray-900 relative">
-                  {showStaffLogin && systemSettings?.maintenanceMode && (
-                    <div className="absolute top-6 left-6 z-50">
-                      <button 
-                        onClick={() => setShowStaffLogin(false)}
-                        className="p-2 bg-gray-50 dark:bg-gray-800 rounded-xl text-gray-400 hover:text-primary transition-all"
-                      >
-                        <ArrowRight className="w-5 h-5 rotate-180" />
-                      </button>
-                    </div>
-                  )}
-                  {mode === 'register' && registrationStep === 'form' ? (
-                    <div className="pb-10">
-                        <RegisterForm onBack={() => { setRegistrationStep('type-selection'); setInviterData(undefined); }} onSubmit={handleRegistrationSubmit} accountType={selectedAccountType} inviter={inviterData} />
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center animate-fade-in w-full">
-                        <div className="mb-10 w-48 h-24 flex items-center justify-center shrink-0">
-                             <img src={BRAND.BANNER} alt={BRAND.NAME} className="w-full h-full object-contain" />
-                        </div>
-                        <div className="w-full">
-                          <div className="flex bg-surface dark:bg-gray-800 p-1.5 rounded-2xl mb-8 border border-gray-100 dark:border-gray-700">
-                            <button onClick={() => setMode('login')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'login' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>تسجيل الدخول</button>
-                            <button onClick={() => setMode('register')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'register' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>إنشاء حساب</button>
+          <Suspense fallback={<PageLoader />}>
+            {showMaintenance ? renderMaintenancePage() : (
+              (isLoggedIn) ? renderContent() : (
+                <div className="h-full flex flex-col justify-center py-10 px-6 bg-white dark:bg-gray-900 relative">
+                    {showStaffLogin && systemSettings?.maintenanceMode && (
+                      <div className="absolute top-6 left-6 z-50">
+                        <button 
+                          onClick={() => setShowStaffLogin(false)}
+                          className="p-2 bg-gray-50 dark:bg-gray-800 rounded-xl text-gray-400 hover:text-primary transition-all"
+                        >
+                          <ArrowRight className="w-5 h-5 rotate-180" />
+                        </button>
+                      </div>
+                    )}
+                    {mode === 'register' && registrationStep === 'form' ? (
+                      <div className="pb-10">
+                          <RegisterForm onBack={() => { setRegistrationStep('type-selection'); setInviterData(undefined); }} onSubmit={handleRegistrationSubmit} accountType={selectedAccountType} inviter={inviterData} />
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center animate-fade-in w-full">
+                          <div className="mb-10 w-48 h-24 flex items-center justify-center shrink-0">
+                               <img src={BRAND.BANNER} alt={BRAND.NAME} className="w-full h-full object-contain" />
                           </div>
-                          {mode === 'register' ? <AccountSelector selectedType={selectedAccountType} onSelect={handleAccountTypeSelect} /> : <LoginForm onLogin={handleLogin} onRegisterClick={() => setMode('register')} onBanDetected={setBanInfo} />}
-                        </div>
-                    </div>
-                  )}
-              </div>
-            )
-          )}
+                          <div className="w-full">
+                            <div className="flex bg-surface dark:bg-gray-800 p-1.5 rounded-2xl mb-8 border border-gray-100 dark:border-gray-700">
+                              <button onClick={() => setMode('login')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'login' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>تسجيل الدخول</button>
+                              <button onClick={() => setMode('register')} className={`flex-1 py-3.5 rounded-xl font-black text-sm transition-all ${mode === 'register' ? 'bg-white dark:bg-gray-700 text-primary shadow-lg' : 'text-gray-400'}`}>إنشاء حساب</button>
+                            </div>
+                            {mode === 'register' ? <AccountSelector selectedType={selectedAccountType} onSelect={handleAccountTypeSelect} /> : <LoginForm onLogin={handleLogin} onRegisterClick={() => setMode('register')} onBanDetected={setBanInfo} />}
+                          </div>
+                      </div>
+                    )}
+                </div>
+              )
+            )}
+          </Suspense>
         </div>
         {showBottomNav && <BottomNav activeTab={activeTab} onTabChange={handleNavigation} />}
       </div>

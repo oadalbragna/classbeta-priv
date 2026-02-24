@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { AccountType, InviterData } from '../types';
 import { ref, set, get, onValue, push, update, serverTimestamp } from 'firebase/database';
-import { db } from '../firebase';
+import { db, auth, createUserWithEmailAndPassword } from '../firebase';
 import UniversitySelector from './UniversitySelector';
 import PrivateSchoolSelector from './PrivateSchoolSelector';
 import { useTheme } from '../contexts/ThemeContext';
@@ -189,9 +189,13 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
 
   const finalizeRegistration = async (extraData?: any) => {
     setLoading(true);
+    setFormError('');
     try {
       const finalEmail = hasEmail && email ? email.toLowerCase().trim() : `${username.toLowerCase().trim()}@classedu.app`;
-      const uid = `user_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      
+      // 1. Create User in Firebase Authentication
+      const userCredential = await createUserWithEmailAndPassword(auth, finalEmail, password);
+      const uid = userCredential.user.uid;
       
       let accountTypeStr = 'school';
           if (accountType === AccountType.UNIVERSITY) accountTypeStr = 'university';
@@ -222,7 +226,10 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onBack, onSubmit, accountTy
           user_email: finalEmail,
           phone_number: phone,
           gender: gender,
-          password: password, 
+          // We still keep the password field in DB for now as some UI might expect it, 
+          // but it's redundant for Auth. In a full migration, we would remove this.
+          // IMPORTANT: For security, we should NOT store the password here.
+          // password: password, 
           user_photo: "https://firebasestorage.googleapis.com/v0/b/bragna-high-school.appspot.com/o/Datausers%2FProfile%2FMale.png?alt=media",
           bio: "default",
           is_user_ban: "false",
