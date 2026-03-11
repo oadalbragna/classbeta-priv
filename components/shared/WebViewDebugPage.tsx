@@ -7,7 +7,6 @@ import {
   Battery, Mic, ExternalLink, Moon, Flashlight, Maximize,
   Clipboard, Wifi, Fingerprint, Download, SmartphoneNfc, Loader2, UploadCloud, Smartphone
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useTheme } from '../../contexts/ThemeContext';
 import { NativeBridge } from '../../utils/nativeBridge';
 import { ImageProcessingService } from '../../services/ImageProcessingService';
@@ -192,7 +191,7 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         
         {/* UPLOAD STATUS CARD */}
         {isUploading || lastUploadedUrl ? (
-            <Card className="p-6 border-2 border-primary/20 bg-primary/5 rounded-[2.5rem] shadow-xl space-y-4 animate-in fade-in slide-in-from-top-4 duration-500">
+            <Card className="p-6 border-2 border-primary/20 bg-primary/5 rounded-[2.5rem] shadow-xl space-y-4">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         {isUploading ? <Loader2 className="w-5 h-5 text-primary animate-spin" /> : <ShieldCheck className="w-5 h-5 text-emerald-500" />}
@@ -204,10 +203,9 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <div className="space-y-2">
                     <p className="text-[10px] font-bold text-gray-500 truncate">المسار: {selectedFilePath}</p>
                     <div className="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
-                        <motion.div 
-                            initial={{ width: 0 }}
-                            animate={{ width: `${uploadProgress}%` }}
-                            className="h-full bg-primary"
+                        <div 
+                            style={{ width: `${uploadProgress}%` }}
+                            className="h-full bg-primary transition-all duration-500"
                         />
                     </div>
                 </div>
@@ -256,37 +254,28 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 </button>
             </div>
 
-            <AnimatePresence>
-                {showGalleryOptions && (
-                    <motion.div 
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        className="grid grid-cols-3 gap-2 mt-3 overflow-hidden"
-                    >
-                        <button onClick={() => handleUnifiedUpload('gallery')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                            <ImageIcon className="w-4 h-4 text-emerald-500" />
-                            <span className="text-[7px] font-black uppercase">الصور</span>
-                        </button>
-                        <button onClick={() => handleUnifiedUpload('audio')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                            <Mic className="w-4 h-4 text-blue-500" />
-                            <span className="text-[7px] font-black uppercase">صوتيات</span>
-                        </button>
-                        <button onClick={() => handleUnifiedUpload('video')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                            <Volume2 className="w-4 h-4 text-red-500" />
-                            <span className="text-[7px] font-black uppercase">فيديو</span>
-                        </button>
-                        <button onClick={() => handleUnifiedUpload('pdf')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                            <FileText className="w-4 h-4 text-orange-500" />
-                            <span className="text-[7px] font-black uppercase">مستندات</span>
-                        </button>
-                        <button onClick={() => handleUnifiedUpload('all')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95 col-span-2">
-                            <Grid className="w-4 h-4 text-gray-500" />
-                            <span className="text-[7px] font-black uppercase">جميع الملفات</span>
-                        </button>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <div className={`grid grid-cols-3 gap-2 mt-3 overflow-hidden transition-all duration-300 ${showGalleryOptions ? 'max-h-40 opacity-100' : 'max-h-0 opacity-0'}`}>
+                <button onClick={() => handleUnifiedUpload('gallery')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                    <ImageIcon className="w-4 h-4 text-emerald-500" />
+                    <span className="text-[7px] font-black uppercase">الصور</span>
+                </button>
+                <button onClick={() => handleUnifiedUpload('audio')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                    <Mic className="w-4 h-4 text-blue-500" />
+                    <span className="text-[7px] font-black uppercase">صوتيات</span>
+                </button>
+                <button onClick={() => handleUnifiedUpload('video')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                    <Volume2 className="w-4 h-4 text-red-500" />
+                    <span className="text-[7px] font-black uppercase">فيديو</span>
+                </button>
+                <button onClick={() => handleUnifiedUpload('pdf')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                    <FileText className="w-4 h-4 text-orange-500" />
+                    <span className="text-[7px] font-black uppercase">مستندات</span>
+                </button>
+                <button onClick={() => handleUnifiedUpload('all')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95 col-span-2">
+                    <Grid className="w-4 h-4 text-gray-500" />
+                    <span className="text-[7px] font-black uppercase">جميع الملفات</span>
+                </button>
+            </div>
         </section>
 
         {/* SECTION 3: SENSORS */}
@@ -345,7 +334,7 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 ) : (
                     <div className="space-y-3">
                         {logs.map((log, i) => (
-                            <div key={i} className={`flex flex-col gap-1.5 border-b border-white/5 pb-3 animate-fade-in ${log.type === 'sent' ? 'text-blue-400' : 'text-emerald-400'}`}>
+                            <div key={i} className={`flex flex-col gap-1.5 border-b border-white/5 pb-3 ${log.type === 'sent' ? 'text-blue-400' : 'text-emerald-400'}`}>
                                 <div className="flex justify-between opacity-50 text-[7px] uppercase font-black">
                                     <span className="text-white bg-white/5 px-1.5 py-0.5 rounded">{log.time}</span>
                                     <span className={log.type === 'sent' ? 'text-blue-300' : 'text-emerald-300'}>{log.type}</span>
