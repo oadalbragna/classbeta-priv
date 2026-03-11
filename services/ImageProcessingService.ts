@@ -82,6 +82,50 @@ export const ImageProcessingService = {
         return 'other';
     },
 
+    async registerMetadata(
+        fileId: string, 
+        fileName: string, 
+        url: string, 
+        size: number,
+        type: string,
+        options: UploadOptions
+    ): Promise<UploadResult> {
+        const shortId = `f_${Math.random().toString(36).substring(2, 12)}`;
+        const category = options.category || 'other';
+
+        // تحقق من إعدادات التمويه (Camouflage)
+        const settingsSnap = await get(ref(db, 'sys/system/settings/media/camouflage_enabled'));
+        const isCamouflageEnabled = settingsSnap.exists() ? settingsSnap.val() : true;
+
+        const metadata = {
+            id: shortId,
+            name: fileName,
+            tele_file_id: fileId,
+            direct_url: url,
+            category: category,
+            entityId: options.entityId || 'global',
+            subPath: options.subPath || 'root',
+            type: type,
+            size: size,
+            tags: options.tags || [],
+            timestamp: serverTimestamp(),
+            virtualPath: `${category}/${options.entityId || 'global'}/${options.subPath || 'root'}/${fileName}`,
+            camouflage: isCamouflageEnabled
+        };
+
+        await set(ref(db, `sys/meta_data/safe_links/${shortId}`), metadata);
+        await this.updateStats(metadata);
+
+        return {
+            url: isCamouflageEnabled ? `${window.location.origin}${MEDIA_CONFIG.SAFE_LINK_PREFIX}${shortId}` : url,
+            fileName: fileName,
+            fileId: fileId,
+            shortId: shortId,
+            category: category,
+            size: size
+        };
+    },
+
     async uploadToTelegram(
         file: File | Blob, 
         options: UploadOptions = { category: 'other' }
@@ -98,16 +142,11 @@ export const ImageProcessingService = {
             method = 'sendVideo';
             formData.append('video', file);
         } else {
-            // Use document for everything else to maintain quality and transparency
             method = 'sendDocument';
             formData.append('document', file, file instanceof File ? file.name : `upload_${Date.now()}.png`);
         }
 
         try {
-            // Check global camouflage setting
-            const settingsSnap = await get(ref(db, 'sys/system/settings/media/camouflage_enabled'));
-            const isCamouflageEnabled = settingsSnap.exists() ? settingsSnap.val() : true; // Default to true for security
-
             const response = await fetch(`https://api.telegram.org/bot${MEDIA_CONFIG.BOT_TOKEN}/${method}`, {
                 method: 'POST',
                 body: formData
@@ -117,71 +156,25 @@ export const ImageProcessingService = {
             if (!data.ok) throw new Error(data.description || "Telegram Upload Failed");
 
             const result = data.result;
-            let fileId = '';
-            let fileSize = 0;
-            
-            if (result.video) {
-                fileId = result.video.file_id;
-                fileSize = result.video.file_size;
-            } else if (result.document) {
-                fileId = result.document.file_id;
-                fileSize = result.document.file_size;
-            } else if (result.photo) {
-                fileId = result.photo[result.photo.length - 1].file_id;
-                fileSize = result.photo[result.photo.length - 1].file_size;
-            }
+            const fileData = result.video || result.document || (result.photo ? result.photo[result.photo.length - 1] : null);
+            const fileId = fileData.file_id;
+            const fileSize = fileData.file_size;
 
             if (!fileId) throw new Error("Could not retrieve file_id");
 
-            const shortId = `f_${Math.random().toString(36).substring(2, 12)}`;
-            const fileName = file instanceof File ? file.name : (isImage ? 'image.png' : 'blob');
+            // الحصول على الرابط المباشر
+            const fileInfo = await fetch(`https://api.telegram.org/bot${MEDIA_CONFIG.BOT_TOKEN}/getFile?file_id=${fileId}`);
+            const fileRes = await fileInfo.json();
+            const directUrl = fileRes.ok ? `https://api.telegram.org/file/bot${MEDIA_CONFIG.BOT_TOKEN}/${fileRes.result.file_path}` : "";
 
-            let finalUrl = `${window.location.origin}${MEDIA_CONFIG.SAFE_LINK_PREFIX}${shortId}`;
-
-            // If camouflage is disabled, get a direct link (Note: it will expire eventually)
-            let directUrl = null;
-            if (!isCamouflageEnabled) {
-                try {
-                    const fileInfo = await fetch(`https://api.telegram.org/bot${MEDIA_CONFIG.BOT_TOKEN}/getFile?file_id=${fileId}`);
-                    const fileRes = await fileInfo.json();
-                    if (fileRes.ok) {
-                        directUrl = `https://api.telegram.org/file/bot${MEDIA_CONFIG.BOT_TOKEN}/${fileRes.result.file_path}`;
-                        finalUrl = directUrl;
-                    }
-                } catch (e) { console.error("Direct link fetch failed", e); }
-            }
-
-            // --- Structured Metadata Registration ---
-            const metadata = {
-                id: shortId,
-                name: fileName,
-                tele_file_id: fileId,
-                direct_url: directUrl, // Stored for convenience if deobfuscated
-                category: category,
-                entityId: options.entityId || 'global',
-                subPath: options.subPath || 'root',
-                type: file.type || (isImage ? 'image/png' : 'application/octet-stream'),
-                size: fileSize,
-                tags: options.tags || [],
-                timestamp: serverTimestamp(),
-                // Virtual Path for Organization: category/entityId/subPath/fileName
-                virtualPath: `${category}/${options.entityId || 'global'}/${options.subPath || 'root'}/${fileName}`,
-                camouflage: isCamouflageEnabled
-            };
-
-            await set(ref(db, `sys/meta_data/safe_links/${shortId}`), metadata);
-
-            // Update stats
-            await this.updateStats(metadata);
-
-            return {
-                url: finalUrl,
-                fileName: fileName,
-                fileId: fileId,
-                shortId: shortId,
-                category: category,
-                size: fileSize
-            };
+            return this.registerMetadata(
+                fileId, 
+                file instanceof File ? file.name : (isImage ? 'image.png' : 'blob'),
+                directUrl,
+                fileSize,
+                file.type || (isImage ? 'image/png' : 'application/octet-stream'),
+                options
+            );
         } catch (err) {
             console.error("Telegram Upload Error:", err);
             throw err;

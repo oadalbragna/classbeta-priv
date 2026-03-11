@@ -55,14 +55,19 @@ export default async function handler(req, res) {
 
         const telegramResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
             method: 'POST',
-            body: telegramFormData
+            body: telegramFormData,
+            headers: telegramFormData.getHeaders()
         });
 
         const telegramResult = await telegramResponse.json();
 
         if (telegramResult.ok) {
             const result = telegramResult.result;
-            const fileId = isVideo ? result.video.file_id : result.document.file_id;
+            // محاولة الحصول على fileId من الكائنات المختلفة
+            const fileData = result.video || result.document || (result.photo ? result.photo[result.photo.length - 1] : null);
+            const fileId = fileData ? fileData.file_id : null;
+
+            if (!fileId) throw new Error("لم يتم العثور على معرف الملف في استجابة تيليجرام");
 
             // الحصول على رابط التحميل المباشر من تيليجرام (رابط مؤقت)
             const fileInfoResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getFile?file_id=${fileId}`);
@@ -81,7 +86,8 @@ export default async function handler(req, res) {
                 message: "تم الرفع بنجاح إلى بوت بوتانة السحابي"
             });
         } else {
-            throw new Error(telegramResult.description || "فشل الرفع إلى تيليجرام");
+            console.error("Telegram API Error:", telegramResult);
+            return res.status(400).json({ status: "error", message: telegramResult.description || "فشل الرفع إلى تيليجرام" });
         }
 
     } catch (error) {

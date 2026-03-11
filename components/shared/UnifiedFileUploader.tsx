@@ -63,8 +63,7 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
     onUploadStart?.();
 
     try {
-      // الخطوة 1: الرفع عبر API بوتانة السحابي (اختياري، كخطوة تحضيرية أو وسيطة)
-      // يمكن استخدام الرابط الناتج منها أو تمرير الملف مباشرة للخطوة الثانية
+      // الخطوة 1: الرفع عبر API الموحدة (التي ترفع لتيليجرام وترجع الرابط)
       const formData = new FormData();
       formData.append('file', file);
 
@@ -74,14 +73,23 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
         body: formData
       });
 
-      if (!apiResponse.ok) {
-        throw new Error("فشل الرفع الأولي عبر API");
+      const apiResult = await apiResponse.json();
+
+      if (!apiResponse.ok || apiResult.status !== 'success') {
+        throw new Error(apiResult.message || "فشل الرفع عبر API الموحدة");
       }
 
-      // الخطوة 2: المعالجة النهائية والرفع لتيليجرام وتخزين الـ Metadata في Firebase
-      // هذه الخطوة هي التي تحدد المسار النهائي (دردشة، مقرر، الخ)
-      setProgress(60);
-      const finalResult = await ImageProcessingService.uploadToTelegram(file, options);
+      // الخطوة 2: المعالجة النهائية وتسجيل الـ Metadata في Firebase
+      // نستخدم البيانات القادمة من الـ API والبيانات المحلية للملف
+      setProgress(70);
+      const finalResult = await ImageProcessingService.registerMetadata(
+        apiResult.fileId,
+        apiResult.fileName || file.name,
+        apiResult.url,
+        file.size,
+        file.type || 'application/octet-stream',
+        options
+      );
       
       setProgress(100);
       onUploadSuccess(finalResult);
