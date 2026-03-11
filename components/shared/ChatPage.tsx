@@ -2,6 +2,7 @@
 // عملية التعديل رقم (87): إضافة دالة مغادرة المجموعة مع ميزة التعيين التلقائي لمشرف بديل في حال مغادرة المسؤول الحالي.
 
 import React, { useState, useEffect, useRef } from 'react';
+import UnifiedFileUploader from './UnifiedFileUploader';
 import { 
   Send, MoreVertical, Phone, Video, Image as ImageIcon, Mic, Plus, Search, 
   Users, MessageCircle, Archive, BellOff, Flag, Check, ArrowRight, ArrowLeft, 
@@ -2059,8 +2060,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                   <div className={`flex items-center gap-1 ${isRecording ? 'hidden' : 'flex'} shrink-0`}>
                       <UnifiedFileUploader
                         accept="image/*"
-                        onUploadSuccess={(fileId, url) => handleDirectMediaMessage(url, 'image')}
-                        onUploadError={(err) => showToast(err, 'error')}
+                        onUploadSuccess={async (fileId, url, fileName) => {
+                          const res = await fetch(url);
+                          const blob = await res.blob();
+                          handleMediaUpload(blob);
+                        }}
+                        onUploadError={(err) => alert(err)}
                       >
                         {({ openPicker, isUploading }) => (
                           <button 
@@ -2075,8 +2080,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
 
                       <UnifiedFileUploader
                         accept="video/*"
-                        onUploadSuccess={(fileId, url) => handleDirectMediaMessage(url, 'video')}
-                        onUploadError={(err) => showToast(err, 'error')}
+                        onUploadSuccess={async (fileId, url, fileName) => {
+                          const res = await fetch(url);
+                          const blob = await res.blob();
+                          handleMediaUpload(blob);
+                        }}
+                        onUploadError={(err) => alert(err)}
                       >
                         {({ openPicker, isUploading }) => (
                           <button 

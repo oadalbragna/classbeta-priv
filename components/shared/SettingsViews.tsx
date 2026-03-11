@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import UnifiedFileUploader from './UnifiedFileUploader';
 import { 
   ArrowRight, Save, Trash2, Plus, X, Calculator as CalcIcon, 
   Lock, Eye, EyeOff, AlertTriangle, Bug, FlaskConical, Type,

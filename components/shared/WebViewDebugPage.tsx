@@ -190,8 +190,6 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       <div className="p-4 space-y-10 flex-1 overflow-y-auto no-scrollbar">
         
-import UnifiedFileUploader from './UnifiedFileUploader';
-
 // ... (داخل المكون)
 
         {/* UPLOAD STATUS CARD */}
