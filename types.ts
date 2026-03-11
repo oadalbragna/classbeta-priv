@@ -291,6 +291,10 @@ export interface QuizConfiguration {
   durationMinutes: number; 
   resultMode: QuizResultMode;
   antiCheat: boolean;
+  antiCheatSettings?: {
+    maxWarnings?: number;
+    lockOnViolation?: boolean;
+  };
   shuffleQuestions?: boolean; 
   passingScore?: number; 
   questions: Question[];
@@ -314,10 +318,20 @@ export interface StaffMember {
   updatedAt: number;
 }
 
+export interface StaffPermissions {
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canPublish: boolean;
+  canManageStaff: boolean;
+}
+
 export interface StaffPermissionData {
   role: StaffRole;
   category: StaffCategory;
   context: StaffContext;
+  permissions: StaffPermissions;
+  classAccess?: Record<string, StaffRole>; // Granular access per class/hub
   assignedAt: number;
 }
 
@@ -412,4 +426,107 @@ export interface WeakTopic {
   subject: string;
   errorRate: number; 
   recommendedResources?: string[];
+}
+
+export interface MarketCourse {
+  id: string;
+  title: string;
+  instructor: string;
+  rating: number;
+  students: number;
+  image: string;
+  category: string;
+  tag?: string;
+  visibility: 'public' | 'hidden' | 'admins' | 'soon' | 'premium' | 'paid' | 'restricted';
+  price?: number;
+  description?: string;
+  isSaved?: boolean;
+}
+
+export interface FeaturedCourse {
+  title: string;
+  subtitle: string;
+  tag: string;
+  action: string;
+  image?: string;
+  courseId?: string;
+}
+
+// --- PRIVATE SCHOOL PRO SYSTEM TYPES ---
+
+export type PrivateSchoolAccountStatus = 
+  | 'draft' 
+  | 'otp_verified' 
+  | 'under_review' 
+  | 'partially_approved' 
+  | 'approved' 
+  | 'payment_pending' 
+  | 'active' 
+  | 'suspended' 
+  | 'rejected';
+
+export interface TrustScore {
+  total: number; // 0-100
+  breakdown: {
+    data_completion: number; // Max 10
+    otp_verified: number; // Max 15
+    face_match: number; // Max 25
+    doc_verified: number; // Max 25
+    admin_approval: number; // Max 25
+  };
+  level: 'restricted' | 'standard' | 'trusted';
+}
+
+export interface PrivateSchoolInvite {
+  code: string;
+  school_id: string;
+  role: 'teacher' | 'student' | 'parent';
+  target_class_id?: string; // Optional: Link to specific class
+  target_subject_id?: string; // Optional: Link to specific subject
+  max_uses: number;
+  current_uses: number;
+  expires_at: number;
+  created_by: string;
+  is_active: boolean;
+}
+
+export interface VerificationRequest {
+  id: string;
+  uid: string;
+  school_id: string;
+  user_type: 'teacher' | 'student';
+  full_name: string;
+  id_number: string;
+  phone_number: string;
+  video_url?: string;
+  document_url?: string;
+  face_image_url?: string;
+  submitted_at: number;
+  status: 'pending' | 'approved' | 'rejected';
+  rejection_reason?: string;
+  ip_address?: string;
+  device_info?: string;
+}
+
+export interface ParentLink {
+  parent_uid: string;
+  student_uid: string;
+  link_code: string;
+  linked_at: number;
+  status: 'active' | 'pending';
+}
+
+export interface PrivateSchoolTeacherProfile {
+  uid: string;
+  school_id: string;
+  subjects: string[]; // Subject IDs
+  classes: string[]; // Class IDs
+  approval_status: {
+    [subject_id: string]: 'pending' | 'approved' | 'rejected';
+  };
+  permissions: {
+    can_view_dashboard: boolean;
+    can_publish_content: boolean;
+    can_edit_grades: boolean;
+  };
 }

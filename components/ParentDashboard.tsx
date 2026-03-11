@@ -49,7 +49,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
     }
     
     // Path: users/profiles/{parentUid}/children_linked
-    const linkedRef = ref(db, `users/profiles/${parentUid}/children_linked`);
+    const linkedRef = ref(db, `sys/users/profiles/${parentUid}/children_linked`);
     
     const unsub = onValue(linkedRef, async (snapshot) => {
         if (snapshot.exists()) {
@@ -58,7 +58,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
             
             try {
                 const promises = childrenIds.map(async (childUid) => {
-                    const snap = await get(ref(db, `users/profiles/${childUid}`));
+                    const snap = await get(ref(db, `sys/users/profiles/${childUid}`));
                     return snap.exists() ? { ...snap.val(), uid: childUid } : null;
                 });
                 
@@ -99,8 +99,8 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
     if (!activeChild) return;
 
     // A. Fetch Behavior Logs
-    // Updated Path: education/school/primary/behavior_logs/{studentUid}
-    const behaviorRef = ref(db, `education/school/primary/behavior_logs/${activeChild.uid}`);
+    // Updated Path: edu/sch/primary/behavior_logs/{studentUid}
+    const behaviorRef = ref(db, `edu/sch/primary/behavior_logs/${activeChild.uid}`);
     const unsubBehavior = onValue(behaviorRef, (snapshot) => {
         if (snapshot.exists()) {
             const data = snapshot.val();
@@ -123,8 +123,8 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
     // B. Fetch Assignments (Using grade from num_hub)
     const gradeId = activeChild.num_hub; 
     if (gradeId) {
-        // Updated Path: education/school/primary/assignments/{gradeId}
-        const assignRef = ref(db, `education/school/primary/assignments/${gradeId}`);
+        // Updated Path: edu/sch/primary/assignments/{gradeId}
+        const assignRef = ref(db, `edu/sch/primary/assignments/${gradeId}`);
         const unsubAssign = onValue(assignRef, (snapshot) => {
             if (snapshot.exists()) {
                 const list = Object.entries(snapshot.val()).map(([k, v]: [string, any]) => ({ id: k, ...v }));
@@ -142,8 +142,8 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
         });
 
         // D. Fetch News
-        // Updated Path: education/school/primary/news
-        const newsRef = ref(db, 'education/school/primary/news');
+        // Updated Path: edu/sch/primary/news
+        const newsRef = ref(db, 'edu/sch/primary/news');
         const unsubNews = onValue(newsRef, (snapshot) => {
             if (snapshot.exists()) {
                 const list = Object.entries(snapshot.val()).map(([k, v]: [string, any]) => ({ id: k, ...v })).sort((a, b) => b.date - a.date).slice(0, 3);
@@ -159,13 +159,13 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
             const schId = activeChild.private_school_data.school_id;
             
             // Fetch Financials
-            const financeRef = ref(db, `priv_sch/data/${schId}/students/${activeChild.uid}/financials`);
+            const financeRef = ref(db, `edu/priv_sch/data/${schId}/students/${activeChild.uid}/financials`);
             unsubPSFinance = onValue(financeRef, (snap) => {
                 setPsFinance(snap.exists() ? snap.val() : null);
             });
 
             // Fetch Announcements
-            const announceRef = ref(db, `priv_sch/data/${schId}/announcements`);
+            const announceRef = ref(db, `edu/priv_sch/data/${schId}/announcements`);
             unsubPSAnnounce = onValue(announceRef, (snap) => {
                 if (snap.exists()) {
                     const list = Object.values(snap.val()).filter((a: any) => 
@@ -201,7 +201,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
 
       try {
           // 1. Find student by username/ID
-          const usersRef = ref(db, 'users/profiles');
+          const usersRef = ref(db, 'sys/users/profiles');
           const q = query(usersRef, orderByChild('username'), equalTo(linkCode.toLowerCase().trim()));
           const snapshot = await get(q);
 
@@ -218,7 +218,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
               }
 
               // 2. Check if already linked
-              const existingLink = await get(ref(db, `users/profiles/${auth.currentUser.uid}/children_linked/${studentUid}`));
+              const existingLink = await get(ref(db, `sys/users/profiles/${auth.currentUser.uid}/children_linked/${studentUid}`));
               if (existingLink.exists()) {
                   setLinkStatus('error');
                   setLinkMessage('هذا الطالب مرتبط بحسابك بالفعل.');
@@ -228,7 +228,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
 
               // 3. Send Request to Student's Profile
               // Path: users/profiles/{studentUid}/guardian_requests/{parentUid}
-              const requestRef = ref(db, `users/profiles/${studentUid}/guardian_requests/${auth.currentUser.uid}`);
+              const requestRef = ref(db, `sys/users/profiles/${studentUid}/guardian_requests/${auth.currentUser.uid}`);
               await set(requestRef, {
                   parentUid: auth.currentUser.uid,
                   parentName: auth.currentUser.displayName || "ولي أمر",
@@ -237,7 +237,7 @@ const ParentDashboard: React.FC<ParentDashboardProps> = ({ onNavigate, onBack })
               });
 
               // 4. Send Notification to Student
-              const notifRef = push(ref(db, `notifications/queue/${studentUid}`));
+              const notifRef = push(ref(db, `comm/notifications/queue/${studentUid}`));
               await set(notifRef, {
                   title: "طلب ربط ولي أمر 👨‍👩‍👧‍👦",
                   message: `يرغب ${auth.currentUser.displayName || "ولي أمر"} في ربط حسابه بك لمتابعة أدائك.`,

@@ -1,0 +1,21 @@
+{
+  "name": "ClassEdu - المنصة التعليمية",
+  "short_name": "ClassEdu",
+  "description": "منصة تعليمية متكاملة للتعليم المدرسي والجامعي",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0F7143",
+  "icons": [
+    {
+      "src": "https://i.ibb.co/DgMWQLgj/Picsart-26-02-03-01-54-33-647.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://i.ibb.co/DgMWQLgj/Picsart-26-02-03-01-54-33-647.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

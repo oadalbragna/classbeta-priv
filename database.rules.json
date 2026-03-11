@@ -1,168 +1,133 @@
 {
   "rules": {
-    "meta_data": {
-      "safe_links": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "cloud_storage": {
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-    "users": {
-      "profiles": {
-        ".read": "true",
-        ".write": "true",
-        ".indexOn": ["username", "user_email", "phone_number", "num_hub", "account_type", "is_type", "user_id", "display_name"]
-      },
-      "settings": {
-        "$uid": {
-          ".read": "true",
-          ".write": "true",
-          ".indexOn": ["updated_at", "theme", "lang"]
-        }
-      },
-      "library": {
-        "$uid": { 
-          ".read": "true",
-          ".write": "true",
-          ".indexOn": ["savedAt", "type", "title"] 
-        }
-      },
-      "progress": {
-        "$uid": {
-          ".read": "true",
-          ".write": "true"
-        }
-      }
-    },
-
-    "communication": {
-      "private_chats": {
-        ".read": "true",
-        ".write": "true",
-        "$chatId": {
-          "messages": {
+    ".read": true,
+    ".write": true,
+    "edu": {
+      "priv_sch": {
+        "list": {
+          ".indexOn": ["id", "status"]
+        },
+        "data": {
+          "$schId": {
             ".indexOn": ["timestamp"]
+          }
+        }
+      },
+      "sch": {
+        "levels": {
+          ".indexOn": ["num_hub"]
+        },
+        "subjects": {
+          "$hubId": {
+            ".indexOn": ["timestamp"]
+          }
+        }
+      },
+      "univ": {
+        "universities_list": {
+          ".indexOn": ["university_id", "university_name"]
+        },
+        "hub": {
+          "$hubKey": {
+            "students": {
+              ".indexOn": ["student_id", "email"]
+            }
+          }
+        },
+        "subjects": {
+          "$hubId": {
+            ".indexOn": ["timestamp"]
+          }
+        },
+        "semesters": {
+          "$hubId": {
+            "results": {
+              ".indexOn": ["student_id"]
+            }
+          }
+        }
+      },
+      "market": {
+        ".indexOn": ["price", "rating", "category"]
+      },
+      "learner": {
+        "hub": {
+          ".indexOn": ["order"]
+        }
+      }
+    },
+    "sys": {
+      "users": {
+        "profiles": {
+          ".indexOn": ["username", "user_email", "phone_number", "num_hub", "account_type", "is_type", "user_id"]
+        }
+      },
+      "system": {
+        "logs": {
+          "admin_activities": {
+            ".indexOn": ["timestamp", "universityId", "collegeId"]
+          },
+          "staff_logs": {
+            ".indexOn": ["timestamp", "targetUid", "adminUid"]
+          }
+        },
+        "settings": {
+          ".indexOn": ["timestamp"]
+        },
+        "reports": {
+          ".indexOn": ["timestamp", "reporterId", "reason"]
+        }
+      },
+      "meta_data": {
+        "safe_links": {
+          ".indexOn": ["timestamp", "tele_file_id", "category", "entityId", "virtualPath"]
+        },
+        "media_archive": {
+          ".indexOn": ["archivedAt", "category", "entityId"]
+        }
+      }
+    },
+    "comm": {
+      "notifications": {
+        "queue": {
+          "$uid": {
+            ".indexOn": ["timestamp", "type"]
           }
         }
       },
       "groups": {
-        ".read": "true",
-        ".write": "true",
-        "$groupId": {
-          "messages": {
+        ".indexOn": ["metadata/lastUpdated", "metadata/inviteCode"]
+      },
+      "chats": {
+        ".indexOn": ["metadata/lastUpdated"]
+      },
+      "call_history": {
+        ".indexOn": ["started_at", "status"]
+      },
+      "engagement": {
+        "stories": {
+          ".indexOn": ["timestamp", "uid"]
+        },
+        "story_answers": {
+          "$storyId": {
+            ".indexOn": ["timestamp"]
+          }
+        },
+        "comments": {
+          "$lessonId": {
             ".indexOn": ["timestamp"]
           }
         }
       },
-      "stories": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "call_history": {
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-
-    "engagement": {
-      "social_graph": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "comments": {
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-
-    "notifications": {
-      "queue": {
-        "$uid": { 
-          ".read": "true",
-          ".write": "true"
+      "live_sessions": {
+        "$sessionId": {
+          "attendance": {
+            ".indexOn": ["joinedAt", "status"]
+          },
+          "chat": {
+            ".indexOn": ["timestamp", "uid"]
+          }
         }
-      },
-      "history": {
-        "$uid": { 
-          ".read": "true",
-          ".write": "true"
-        }
-      }
-    },
-
-    "education": {
-      "school": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "university": {
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-
-    "sch": {
-      "levels": { 
-        ".read": "true",
-        ".write": "true",
-        ".indexOn": ["num_hub", "level", "grade"] 
-      },
-      "subjects": { 
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-
-    "univ": {
-      "hub": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "universities_list": { 
-        ".read": "true",
-        ".write": "true"
-      },
-      "subjects": {
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-
-    "priv_sch": {
-      "list": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "data": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "live": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "active_streams": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "exams": {
-        ".read": "true",
-        ".write": "true"
-      }
-    },
-
-    "system": {
-      "logs": {
-        ".read": "true",
-        ".write": "true"
-      },
-      "app_modifications": {
-        ".read": "true",
-        ".write": "true",
-        ".indexOn": ["timestamp", "mod_number"]
       }
     }
   }

@@ -50,7 +50,7 @@ export const MOCK_UNI_DB = {
         }
       }
     },
-    "universities_list": {
+    "edu/univ/universities_list": {
       "1": {
         "university_id": "1",
         "university_name": "جامعة البطانة",

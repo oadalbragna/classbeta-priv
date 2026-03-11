@@ -1,21 +1,36 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# ClassEdu - Enterprise E-Learning Platform
 
-# Run and deploy your AI Studio app
+This is a professional, production-ready e-learning platform with a modular architecture and domain-driven design.
 
-This contains everything you need to run your app locally.
+## 🏗 Project Structure
 
-View your app in AI Studio: https://ai.studio/apps/drive/1lfzaxR9VhOkwZ1umNFgyjC1smD2r-ARq
+- `components/admin/`: Central management tools, system configurations, and staff controls.
+- `components/auth/`: Secure onboarding and authentication flows.
+- `components/course/`: Media players, assessments, and curriculum viewers.
+- `components/shared/`: Cross-domain utilities (Chat, AI, UI Primitives).
+- `components/student/`: Contextual dashboards for Primary, Secondary, and University levels.
+- `components/teacher/`: Pedagogical management and analytics.
+- `hooks/`: Reusable logic for permissions and media sync.
+- `services/`: Core business services (LogService, MediaBridge).
 
-## Run Locally
+## 🛡 Security Architecture
 
-**Prerequisites:**  Node.js
+- **Domain-Based Permissions**: Role-based access control (RBAC) managed via `usePermissions`.
+- **Media Deobfuscation**: Direct Telegram links are masked via a platform proxy for privacy.
+- **Audit Logs**: Every administrative action is logged in `system/admin_logs`.
 
+## 🚀 Performance
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
-# classbeta-priv
+- **Lazy Loading**: 100% of routes are lazy-loaded via `React.lazy`.
+- **Skeleton States**: Integrated loaders for seamless user transitions.
+- **Optimized Imports**: Minimal bundle size by tree-shaking `lucide-react`.
+
+## 🛠 Tech Stack
+
+- **Frontend**: React 19 (TypeScript)
+- **Styling**: Tailwind CSS
+- **Database**: Firebase Realtime Database
+- **Media**: Telegram Bot API Cloud Storage (Bridge)
+
+---
+© 2026 ClassEdu Engineering Team.
