@@ -194,13 +194,15 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
         {/* UPLOAD STATUS CARD */}
         <UnifiedFileUploader
+          options={{ category: 'system', entityId: 'debug', subPath: 'debug_uploads' }}
           onUploadStart={() => setIsUploading(true)}
-          onUploadSuccess={(fileId, url, fileName) => {
-            setLastUploadedUrl(url);
+          onUploadSuccess={(result) => {
+            setLastUploadedUrl(result.url);
             setUploadProgress(100);
             setIsUploading(false);
-            setSelectedFilePath(fileName);
-            addLog(`UPLOAD SUCCESS: ${url}`, 'received');
+            setSelectedFilePath(result.fileName);
+            addLog(`UPLOAD SUCCESS (fileId: ${result.fileId}): ${result.url}`, 'received');
+            addLog(`METADATA REGISTERED: sys/meta_data/safe_links/${result.shortId}`, 'received');
             addLog(`NATIVE_COMMAND: FileChooserModern.clearPickedFiles()`, 'sent');
           }}
           onUploadError={(err) => {

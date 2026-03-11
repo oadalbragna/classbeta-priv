@@ -1414,31 +1414,51 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
       });
   };
 
-  const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement> | Blob) => {
-    const file = e instanceof Blob ? null : e.target.files?.[0];
-    const blob = e instanceof Blob ? e : null;
-    if ((!file && !blob) || !selectedChat) return;
+  const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement> | Blob | {url: string, type: 'image'|'video'|'audio'|'file', name: string}) => {
+    let mediaFile: File | Blob | null = null;
+    let preUploaded: any = null;
+
+    if (e && typeof e === 'object' && 'url' in e) {
+      preUploaded = e;
+    } else if (e instanceof Blob) {
+      mediaFile = e;
+    } else if (e && 'target' in e) {
+      mediaFile = e.target.files?.[0] || null;
+    }
+
+    if (!mediaFile && !preUploaded) return;
+    if (!selectedChat) return;
+    
     setUploadingMedia(true);
-    const mediaFile = file || blob!;
-    const isImage = mediaFile.type.startsWith('image/');
-    const isVideo = mediaFile.type.startsWith('video/');
-    const isAudio = mediaFile.type.startsWith('audio/');
     
     try {
-      // استخدام الخدمة الموحدة للرفع
-      const result = await ImageProcessingService.uploadToTelegram(mediaFile, { 
-          category: isImage ? 'logo' : (isVideo ? 'lecture' : 'other'),
-          entityId: selectedChat,
-          subPath: 'chat_media'
-      });
+      if (preUploaded) {
+        setPendingMedia({ 
+            type: preUploaded.type, 
+            url: preUploaded.url, 
+            name: preUploaded.name, 
+            viewOnce: false, 
+            viewOnceDuration: preUploaded.type === 'video' ? 300 : 60 
+        });
+      } else if (mediaFile) {
+        const isImage = mediaFile.type.startsWith('image/');
+        const isVideo = mediaFile.type.startsWith('video/');
+        const isAudio = mediaFile.type.startsWith('audio/');
+        
+        const result = await ImageProcessingService.uploadToTelegram(mediaFile, { 
+            category: isImage ? 'logo' : (isVideo ? 'lecture' : 'other'),
+            entityId: selectedChat,
+            subPath: 'chat_media'
+        });
 
-      setPendingMedia({ 
-          type: isImage ? 'image' : isVideo ? 'video' : isAudio ? 'audio' : 'file', 
-          url: result.url, 
-          name: result.fileName, 
-          viewOnce: false, 
-          viewOnceDuration: isVideo ? 300 : 60 
-      });
+        setPendingMedia({ 
+            type: isImage ? 'image' : isVideo ? 'video' : isAudio ? 'audio' : 'file', 
+            url: result.url, 
+            name: result.fileName, 
+            viewOnce: false, 
+            viewOnceDuration: isVideo ? 300 : 60 
+        });
+      }
     } catch (err) { 
       console.error("Chat Upload Failed:", err);
       alert("فشل الرفع السحابي"); 
@@ -2060,11 +2080,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                   <div className={`flex items-center gap-1 ${isRecording ? 'hidden' : 'flex'} shrink-0`}>
                       <UnifiedFileUploader
                         accept="image/*"
-                        onUploadSuccess={async (fileId, url, fileName) => {
-                          const res = await fetch(url);
-                          const blob = await res.blob();
-                          handleMediaUpload(blob);
-                        }}
+                        options={{ category: 'logo', entityId: selectedChat, subPath: 'chat_media' }}
+                        onUploadSuccess={(result) => handleMediaUpload({ url: result.url, type: 'image', name: result.fileName })}
                         onUploadError={(err) => alert(err)}
                       >
                         {({ openPicker, isUploading }) => (
@@ -2080,11 +2097,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
 
                       <UnifiedFileUploader
                         accept="video/*"
-                        onUploadSuccess={async (fileId, url, fileName) => {
-                          const res = await fetch(url);
-                          const blob = await res.blob();
-                          handleMediaUpload(blob);
-                        }}
+                        options={{ category: 'lecture', entityId: selectedChat, subPath: 'chat_media' }}
+                        onUploadSuccess={(result) => handleMediaUpload({ url: result.url, type: 'video', name: result.fileName })}
                         onUploadError={(err) => alert(err)}
                       >
                         {({ openPicker, isUploading }) => (

@@ -232,7 +232,8 @@ export const EditProfileView = ({ onBack, userData }: { onBack: () => void, user
                     </div>
                     <UnifiedFileUploader
                       accept="image/*"
-                      onUploadSuccess={(fileId, url) => setFormData({...formData, photoUrl: url})}
+                      options={{ category: 'profile', entityId: auth.currentUser?.uid || 'user', subPath: 'avatars' }}
+                      onUploadSuccess={(result) => setFormData({...formData, photoUrl: result.url})}
                       onUploadError={(err) => console.error(err)}
                     >
                       {({ openPicker, isUploading }) => (

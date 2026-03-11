@@ -1,15 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Loader2, UploadCloud, Camera, Image as ImageIcon, FileText, Film, Mic } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { NativeBridge } from '../../utils/nativeBridge';
+import { ImageProcessingService, UploadOptions, UploadResult } from '../../services/ImageProcessingService';
 
 export type FileSource = 'camera' | 'gallery' | 'audio' | 'video' | 'pdf' | 'all';
 
 interface UnifiedFileUploaderProps {
   onUploadStart?: () => void;
-  onUploadSuccess: (fileId: string, url: string, fileName: string) => void;
+  onUploadSuccess: (result: UploadResult) => void;
   onUploadError?: (error: string) => void;
   onProgress?: (progress: number) => void;
   accept?: string;
+  options?: UploadOptions;
   children: (props: { 
     openPicker: (source?: FileSource) => void; 
     isUploading: boolean; 
@@ -23,13 +25,13 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
   onUploadError,
   onProgress,
   accept = '*/*',
+  options = { category: 'other' },
   children
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  // اكتشاف ما إذا كان المستخدم داخل التطبيق (WebView)
   const isApp = typeof (window as any).Android !== 'undefined' || (window as any).webkit?.messageHandlers?.onNativeMessage;
 
   useEffect(() => {
@@ -39,16 +41,15 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
           const fileName = data.payload.fileName || `native_${Date.now()}.jpg`;
           const mimeType = data.payload.mimeType || 'image/jpeg';
           
-          // تحويل Base64 إلى Blob ثم File
           fetch(`data:${mimeType};base64,${data.payload.base64}`)
             .then(res => res.blob())
             .then(blob => {
               const file = new File([blob], fileName, { type: mimeType });
-              handleUpload(file);
+              handleFullUploadProcess(file);
             })
             .catch(err => {
-              console.error("Error converting native file:", err);
-              onUploadError?.("خطأ في معالجة ملف التطبيق");
+              console.error("Error processing native file:", err);
+              onUploadError?.("خطأ في معالجة الملف");
             });
         }
       });
@@ -56,36 +57,38 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
     }
   }, [isApp]);
 
-  const handleUpload = async (file: File) => {
+  const handleFullUploadProcess = async (file: File) => {
     setIsUploading(true);
     setProgress(10);
     onUploadStart?.();
 
     try {
+      // الخطوة 1: الرفع عبر API بوتانة السحابي (اختياري، كخطوة تحضيرية أو وسيطة)
+      // يمكن استخدام الرابط الناتج منها أو تمرير الملف مباشرة للخطوة الثانية
       const formData = new FormData();
       formData.append('file', file);
 
-      // الرفع عبر الـ API الموحدة
-      // ملاحظة: يمكن إضافة المزيد من البيانات الـ Metadata هنا إذا لزم الأمر
-      const response = await fetch('/api/uploadtype', {
+      setProgress(30);
+      const apiResponse = await fetch('/api/uploadtype', {
         method: 'POST',
         body: formData
       });
 
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.message || 'فشل رفع الملف');
+      if (!apiResponse.ok) {
+        throw new Error("فشل الرفع الأولي عبر API");
       }
 
-      const result = await response.json();
-      setProgress(100);
+      // الخطوة 2: المعالجة النهائية والرفع لتيليجرام وتخزين الـ Metadata في Firebase
+      // هذه الخطوة هي التي تحدد المسار النهائي (دردشة، مقرر، الخ)
+      setProgress(60);
+      const finalResult = await ImageProcessingService.uploadToTelegram(file, options);
       
-      // إرجاع النتيجة: fileId (الذي قد يكون هو نفسه الرابط أو معرف فريد) والـ url
-      onUploadSuccess(result.fileId || result.url, result.url, file.name);
+      setProgress(100);
+      onUploadSuccess(finalResult);
       
     } catch (error: any) {
-      console.error("Upload Error:", error);
-      onUploadError?.(error.message || "حدث خطأ أثناء الرفع");
+      console.error("Unified Upload Error:", error);
+      onUploadError?.(error.message || "حدث خطأ أثناء الرفع والمعالجة");
     } finally {
       setIsUploading(false);
       setProgress(0);
@@ -94,7 +97,6 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
 
   const openPicker = (source: FileSource = 'all') => {
     if (isApp) {
-      // التعامل مع التطبيق (App)
       let action = 'PICK_FILE';
       let mimeType = accept;
 
@@ -109,9 +111,7 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
 
       NativeBridge.send(action, { type: mimeType, endpoint: 'uploadtype' });
     } else {
-      // التعامل مع المتصفح (Web)
       if (fileInputRef.current) {
-        // تحديث نوع القبول بناءً على المصدر إذا تم تحديده
         if (source === 'camera') {
           fileInputRef.current.accept = 'image/*';
           fileInputRef.current.capture = 'camera';
@@ -127,9 +127,8 @@ const UnifiedFileUploader: React.FC<UnifiedFileUploaderProps> = ({
   const handleWebFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      handleUpload(file);
+      handleFullUploadProcess(file);
     }
-    // مسح القيمة للسماح برفع نفس الملف مرة أخرى
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 

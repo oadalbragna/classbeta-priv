@@ -79,10 +79,11 @@ const CreateStoryPage: React.FC<CreateStoryPageProps> = ({ onBack, currentUser, 
         <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
            <UnifiedFileUploader
               accept="image/*,video/*"
+              options={{ category: 'other', entityId: user?.uid || 'user', subPath: 'stories' }}
               onUploadStart={() => setIsUploading(true)}
-              onUploadSuccess={(fileId, url, fileName) => {
-                const type = fileName.match(/\.(mp4|mov|avi|wmv)$/i) ? 'video' : 'image';
-                setMediaFile(url);
+              onUploadSuccess={(result) => {
+                const type = result.fileName.match(/\.(mp4|mov|avi|wmv|webm)$/i) ? 'video' : 'image';
+                setMediaFile(result.url);
                 setMediaType(type as any);
                 setBuildMode('media');
                 setStep('editor');

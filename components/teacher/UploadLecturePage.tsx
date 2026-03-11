@@ -110,12 +110,13 @@ const UploadLecturePage: React.FC<UploadLecturePageProps> = ({ onBack, userData,
             {!mainFile ? (
                 <UnifiedFileUploader
                   accept={fileType === 'video' ? 'video/*' : 'application/pdf,application/msword'}
+                  options={{ category: fileType === 'video' ? 'lecture' : 'document', entityId: auth.currentUser?.uid || 'teacher', subPath: 'lectures' }}
                   onUploadStart={() => {
                     setIsUploading(true);
                     setUploadProgress(10);
                   }}
-                  onUploadSuccess={(fileId, url, fileName) => {
-                    setMainFile({ name: fileName, url });
+                  onUploadSuccess={(result) => {
+                    setMainFile({ name: result.fileName, url: result.url });
                     setUploadProgress(100);
                     setIsUploading(false);
                   }}
@@ -164,9 +165,10 @@ const UploadLecturePage: React.FC<UploadLecturePageProps> = ({ onBack, userData,
             <label className="block text-right text-[10px] font-black text-gray-400 uppercase mr-2 tracking-widest">صورة الغلاف (Thumbnail)</label>
             <UnifiedFileUploader
               accept="image/*"
+              options={{ category: 'logo', entityId: auth.currentUser?.uid || 'teacher', subPath: 'lecture_covers' }}
               onUploadStart={() => setLoading(true)}
-              onUploadSuccess={(fileId, url) => {
-                setCoverImage(url);
+              onUploadSuccess={(result) => {
+                setCoverImage(result.url);
                 setLoading(false);
               }}
               onUploadError={(err) => setLoading(false)}

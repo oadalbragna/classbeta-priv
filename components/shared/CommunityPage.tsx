@@ -103,10 +103,11 @@ const CommunityPage: React.FC<CommunityPageProps> = ({ onBack, userData, context
                
                <UnifiedFileUploader
                   accept="image/*,video/*"
+                  options={{ category: 'other', entityId: currentUserUid || 'public', subPath: 'community' }}
                   onUploadStart={() => setUploading(true)}
-                  onUploadSuccess={(fileId, url, fileName) => {
-                    const type = fileName.match(/\.(mp4|mov|avi|wmv)$/i) ? 'video' : 'image';
-                    setPendingMedia({ url, type });
+                  onUploadSuccess={(result) => {
+                    const type = result.fileName.match(/\.(mp4|mov|avi|wmv|webm)$/i) ? 'video' : 'image';
+                    setPendingMedia({ url: result.url, type: type as any });
                     setUploading(false);
                   }}
                   onUploadError={(err) => {
