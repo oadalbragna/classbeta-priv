@@ -11,6 +11,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { NativeBridge } from '../../utils/nativeBridge';
 import { ImageProcessingService } from '../../services/ImageProcessingService';
 import { useToast } from './NotificationToast';
+import UnifiedFileUploader from './UnifiedFileUploader';
 
 // استبدال المكونات المفقودة بتعريفات محلية لضمان عمل الواجهة
 const Button = ({ children, onClick, variant, className, disabled }: any) => (
@@ -189,94 +190,119 @@ const WebViewDebugPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       <div className="p-4 space-y-10 flex-1 overflow-y-auto no-scrollbar">
         
+import UnifiedFileUploader from './UnifiedFileUploader';
+
+// ... (داخل المكون)
+
         {/* UPLOAD STATUS CARD */}
-        {isUploading || lastUploadedUrl ? (
-            <Card className="p-6 border-2 border-primary/20 bg-primary/5 rounded-[2.5rem] shadow-xl space-y-4">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        {isUploading ? <Loader2 className="w-5 h-5 text-primary animate-spin" /> : <ShieldCheck className="w-5 h-5 text-emerald-500" />}
-                        <h4 className="text-xs font-black uppercase tracking-widest">{isUploading ? 'جاري الرفع السحابي...' : 'تم الرفع بنجاح'}</h4>
+        <UnifiedFileUploader
+          onUploadStart={() => setIsUploading(true)}
+          onUploadSuccess={(fileId, url, fileName) => {
+            setLastUploadedUrl(url);
+            setUploadProgress(100);
+            setIsUploading(false);
+            setSelectedFilePath(fileName);
+            addLog(`UPLOAD SUCCESS: ${url}`, 'received');
+            addLog(`NATIVE_COMMAND: FileChooserModern.clearPickedFiles()`, 'sent');
+          }}
+          onUploadError={(err) => {
+            setIsUploading(false);
+            setUploadProgress(0);
+            addLog(`UPLOAD ERROR: ${err}`, 'received');
+          }}
+        >
+          {({ openPicker, isUploading: uploadingNow, progress: uploadProgressNow }) => (
+            <>
+              {(isUploading || lastUploadedUrl) && (
+                <Card className="p-6 border-2 border-primary/20 bg-primary/5 rounded-[2.5rem] shadow-xl space-y-4 animate-in fade-in slide-in-from-top-4 duration-500">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            {isUploading ? <Loader2 className="w-5 h-5 text-primary animate-spin" /> : <ShieldCheck className="w-5 h-5 text-emerald-500" />}
+                            <h4 className="text-xs font-black uppercase tracking-widest">{isUploading ? 'جاري الرفع السحابي...' : 'تم الرفع بنجاح'}</h4>
+                        </div>
+                        <Badge variant={isUploading ? 'primary' : 'success'}>{isUploading ? 10 : 100}%</Badge>
                     </div>
-                    <Badge variant={isUploading ? 'primary' : 'success'}>{uploadProgress}%</Badge>
-                </div>
-                
-                <div className="space-y-2">
-                    <p className="text-[10px] font-bold text-gray-500 truncate">المسار: {selectedFilePath}</p>
-                    <div className="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
-                        <div 
-                            style={{ width: `${uploadProgress}%` }}
-                            className="h-full bg-primary transition-all duration-500"
-                        />
+                    
+                    <div className="space-y-2">
+                        <p className="text-[10px] font-bold text-gray-500 truncate">المسار: {selectedFilePath}</p>
+                        <div className="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
+                            <div 
+                                style={{ width: isUploading ? '10%' : '100%' }}
+                                className="h-full bg-primary transition-all duration-500"
+                            />
+                        </div>
                     </div>
-                </div>
 
-                {lastUploadedUrl && (
-                    <div className="pt-2 flex gap-2">
-                        <Button variant="secondary" className="flex-1 py-3 text-[10px] font-black rounded-xl" onClick={() => window.open(lastUploadedUrl, '_blank')}>
-                            <ExternalLink className="w-3 h-3 ml-2" /> معاينة الرابط
-                        </Button>
-                        <Button variant="secondary" className="p-3 rounded-xl" onClick={() => { navigator.clipboard.writeText(lastUploadedUrl); showToast('تم نسخ الرابط', 'success'); }}>
-                            <Clipboard className="w-4 h-4" />
-                        </Button>
-                    </div>
-                )}
-            </Card>
-        ) : null}
+                    {lastUploadedUrl && (
+                        <div className="pt-2 flex gap-2">
+                            <Button variant="secondary" className="flex-1 py-3 text-[10px] font-black rounded-xl" onClick={() => window.open(lastUploadedUrl, '_blank')}>
+                                <ExternalLink className="w-3 h-3 ml-2" /> معاينة الرابط
+                            </Button>
+                            <Button variant="secondary" className="p-3 rounded-xl" onClick={() => { navigator.clipboard.writeText(lastUploadedUrl); showToast('تم نسخ الرابط', 'success'); }}>
+                                <Clipboard className="w-4 h-4" />
+                            </Button>
+                        </div>
+                    )}
+                </Card>
+              )}
 
-        {/* SECTION 1: SYSTEM */}
-        <section>
-            <SectionTitle icon={Bell} title="أوامر النظام والتنبيهات" />
-            <div className="grid grid-cols-2 gap-3">
-                <ActionButton icon={Bell} label="إرسال Toast" color="text-blue-500" onClick={() => sendTest('SHOW_TOAST', { message: 'رسالة نجاح من ClassEdu!' })} />
-                <ActionButton icon={Waves} label="اهتزاز (Vibrate)" color="text-purple-500" onClick={() => sendTest('VIBRATE', { duration: 300 })} />
-                <ActionButton icon={Share2} label="فتح المشاركة" color="text-blue-400" onClick={() => sendTest('SHARE', { text: 'https://classedu.app', title: 'ClassEdu' })} />
-                <ActionButton icon={Volume2} label="صوت Beep" color="text-orange-500" onClick={() => sendTest('PLAY_SOUND', { type: 'beep' })} />
-            </div>
-        </section>
+              {/* SECTION 1: SYSTEM */}
+              <section>
+                  <SectionTitle icon={Bell} title="أوامر النظام والتنبيهات" />
+                  <div className="grid grid-cols-2 gap-3">
+                      <ActionButton icon={Bell} label="إرسال Toast" color="text-blue-500" onClick={() => sendTest('SHOW_TOAST', { message: 'رسالة نجاح من ClassEdu!' })} />
+                      <ActionButton icon={Waves} label="اهتزاز (Vibrate)" color="text-purple-500" onClick={() => sendTest('VIBRATE', { duration: 300 })} />
+                      <ActionButton icon={Share2} label="فتح المشاركة" color="text-blue-400" onClick={() => sendTest('SHARE', { text: 'https://classedu.app', title: 'ClassEdu' })} />
+                      <ActionButton icon={Volume2} label="صوت Beep" color="text-orange-500" onClick={() => sendTest('PLAY_SOUND', { type: 'beep' })} />
+                  </div>
+              </section>
 
-        {/* SECTION 2: HARDWARE */}
-        <section>
-            <SectionTitle icon={Cpu} title="التحكم في العتاد والوسائط" />
-            <div className="grid grid-cols-2 gap-3">
-                <button onClick={() => { sendTest('TOGGLE_FLASHLIGHT', { status: !flashlightOn }); setFlashlightOn(!flashlightOn); }} 
-                    className={`flex flex-col items-center gap-2 p-5 rounded-[2.2rem] border shadow-sm active:scale-95 transition-all ${flashlightOn ? 'bg-yellow-400 border-yellow-500 text-yellow-950 shadow-lg' : 'bg-white dark:bg-gray-900 text-gray-500 border-gray-100 dark:border-gray-800'}`}>
-                    <Flashlight className="w-6 h-6" />
-                    <span className="text-[9px] font-black uppercase">الكشاف (Flash)</span>
-                </button>
-                <ActionButton icon={QrCode} label="ماسح QR" color="text-primary" onClick={() => sendTest('SCAN_QR_CODE')} />
-                <ActionButton icon={Camera} label="فتح الكاميرا" color="text-red-500" onClick={() => handleUnifiedUpload('camera')} />
-                <button 
-                    onClick={() => setShowGalleryOptions(!showGalleryOptions)}
-                    className={`flex flex-col items-center gap-2 p-5 rounded-[2.2rem] border shadow-sm active:scale-95 transition-all ${showGalleryOptions ? 'bg-primary text-white border-primary shadow-lg' : 'bg-white dark:bg-gray-900 text-emerald-500 border-gray-100 dark:border-gray-800'}`}
-                >
-                    <ImageIcon className="w-6 h-6" />
-                    <span className="text-[9px] font-black uppercase">فتح المعرض</span>
-                </button>
-            </div>
+              {/* SECTION 2: HARDWARE */}
+              <section>
+                  <SectionTitle icon={Cpu} title="التحكم في العتاد والوسائط" />
+                  <div className="grid grid-cols-2 gap-3">
+                      <button onClick={() => { sendTest('TOGGLE_FLASHLIGHT', { status: !flashlightOn }); setFlashlightOn(!flashlightOn); }} 
+                          className={`flex flex-col items-center gap-2 p-5 rounded-[2.2rem] border shadow-sm active:scale-95 transition-all ${flashlightOn ? 'bg-yellow-400 border-yellow-500 text-yellow-950 shadow-lg' : 'bg-white dark:bg-gray-900 text-gray-500 border-gray-100 dark:border-gray-800'}`}>
+                          <Flashlight className="w-6 h-6" />
+                          <span className="text-[9px] font-black uppercase">الكشاف (Flash)</span>
+                      </button>
+                      <ActionButton icon={QrCode} label="ماسح QR" color="text-primary" onClick={() => sendTest('SCAN_QR_CODE')} />
+                      <ActionButton icon={Camera} label="فتح الكاميرا" color="text-red-500" onClick={() => openPicker('camera')} />
+                      <button 
+                          onClick={() => setShowGalleryOptions(!showGalleryOptions)}
+                          className={`flex flex-col items-center gap-2 p-5 rounded-[2.2rem] border shadow-sm active:scale-95 transition-all ${showGalleryOptions ? 'bg-primary text-white border-primary shadow-lg' : 'bg-white dark:bg-gray-900 text-emerald-500 border-gray-100 dark:border-gray-800'}`}
+                      >
+                          <ImageIcon className="w-6 h-6" />
+                          <span className="text-[9px] font-black uppercase">فتح المعرض</span>
+                      </button>
+                  </div>
 
-            <div className={`grid grid-cols-3 gap-2 mt-3 overflow-hidden transition-all duration-300 ${showGalleryOptions ? 'max-h-40 opacity-100' : 'max-h-0 opacity-0'}`}>
-                <button onClick={() => handleUnifiedUpload('gallery')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                    <ImageIcon className="w-4 h-4 text-emerald-500" />
-                    <span className="text-[7px] font-black uppercase">الصور</span>
-                </button>
-                <button onClick={() => handleUnifiedUpload('audio')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                    <Mic className="w-4 h-4 text-blue-500" />
-                    <span className="text-[7px] font-black uppercase">صوتيات</span>
-                </button>
-                <button onClick={() => handleUnifiedUpload('video')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                    <Volume2 className="w-4 h-4 text-red-500" />
-                    <span className="text-[7px] font-black uppercase">فيديو</span>
-                </button>
-                <button onClick={() => handleUnifiedUpload('pdf')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
-                    <FileText className="w-4 h-4 text-orange-500" />
-                    <span className="text-[7px] font-black uppercase">مستندات</span>
-                </button>
-                <button onClick={() => handleUnifiedUpload('all')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95 col-span-2">
-                    <Grid className="w-4 h-4 text-gray-500" />
-                    <span className="text-[7px] font-black uppercase">جميع الملفات</span>
-                </button>
-            </div>
-        </section>
+                  <div className={`grid grid-cols-3 gap-2 mt-3 overflow-hidden transition-all duration-300 ${showGalleryOptions ? 'max-h-40 opacity-100' : 'max-h-0 opacity-0'}`}>
+                      <button onClick={() => openPicker('gallery')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                          <ImageIcon className="w-4 h-4 text-emerald-500" />
+                          <span className="text-[7px] font-black uppercase">الصور</span>
+                      </button>
+                      <button onClick={() => openPicker('audio')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                          <Mic className="w-4 h-4 text-blue-500" />
+                          <span className="text-[7px] font-black uppercase">صوتيات</span>
+                      </button>
+                      <button onClick={() => openPicker('video')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                          <Volume2 className="w-4 h-4 text-red-500" />
+                          <span className="text-[7px] font-black uppercase">فيديو</span>
+                      </button>
+                      <button onClick={() => openPicker('pdf')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95">
+                          <FileText className="w-4 h-4 text-orange-500" />
+                          <span className="text-[7px] font-black uppercase">مستندات</span>
+                      </button>
+                      <button onClick={() => openPicker('all')} className="flex flex-col items-center gap-1.5 p-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm active:scale-95 col-span-2">
+                          <Grid className="w-4 h-4 text-gray-500" />
+                          <span className="text-[7px] font-black uppercase">جميع الملفات</span>
+                      </button>
+                  </div>
+              </section>
+            </>
+          )}
+        </UnifiedFileUploader>
 
         {/* SECTION 3: SENSORS */}
         <section>

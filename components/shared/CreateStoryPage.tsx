@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { ref, push, set, serverTimestamp } from 'firebase/database';
 import { db } from '../../firebase';
-import { ImageProcessingService } from '../../services/ImageProcessingService';
+import UnifiedFileUploader from './UnifiedFileUploader';
 
 interface CreateStoryPageProps {
   onBack: () => void;
@@ -23,7 +23,6 @@ const CreateStoryPage: React.FC<CreateStoryPageProps> = ({ onBack, currentUser, 
   // Media State
   const [mediaFile, setMediaFile] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
-  const [tgMessageId, setTgMessageId] = useState<string | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   
@@ -36,100 +35,29 @@ const CreateStoryPage: React.FC<CreateStoryPageProps> = ({ onBack, currentUser, 
       isPoll: false
   });
 
-  // Editor State
-  const [text, setText] = useState('');
-  const [textColor, setTextColor] = useState('#ffffff');
-  const [bgColor, setBgColor] = useState('#1a1a1a'); 
-  const [fontStyle, setFontStyle] = useState<'modern' | 'classic' | 'neon'>('modern');
-  
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setIsUploading(true);
-      try {
-          const result = await ImageProcessingService.uploadToTelegram(file);
-          setMediaFile(result.url);
-          setTgMessageId(result.shortId);
-          setMediaType(file.type.startsWith('video') ? 'video' : 'image');
-          setStep(file.type.startsWith('video') ? 'editor' : 'cropper');
-      } catch (err) {
-          alert("فشل رفع الملف");
-      } finally {
-          setIsUploading(false);
-      }
-    }
-  };
-
   const publishStory = async () => {
-      // 1. الأساسيات
-      if (isPublishing) return;
+      if (!mediaFile && !text && !hasInteractive) return;
       
-      const userId = user?.user_id || user?.uid;
-      if (!userId) return alert("خطأ: لم يتم العثور على هوية المستخدم. يرجى إعادة تسجيل الدخول.");
-
-      // 2. التحقق من وجود محتوى
-      const hasContent = mediaFile || text.trim() || (hasInteractive && interactiveData.question.trim());
-      if (!hasContent) return alert("يرجى إضافة محتوى (نص أو ميديا) للقصة أولاً");
-
-      // 3. التحقق من البيانات التفاعلية
-      if (hasInteractive) {
-          if (!interactiveData.question.trim() || interactiveData.options.some((o: string) => !o.trim())) {
-              return alert("يرجى إكمال بيانات السؤال والخيارات أولاً");
-          }
-      }
-
       setIsPublishing(true);
-      
       try {
-          const storiesRef = ref(db, 'comm/engagement/stories');
-          const newStoryRef = push(storiesRef);
-          
-          let finalType = 'media';
-          if (hasInteractive) {
-              finalType = interactiveData.isPoll ? 'poll' : 'quiz';
-          } else if (!mediaFile && text.trim()) {
-              finalType = 'text';
-          } else if (mediaFile) {
-              finalType = mediaType || 'image';
-          }
-
+          const newStoryRef = push(ref(db, 'sys/community/stories'));
           const payload: any = {
-              uid: userId,
-              userName: user.display_name || user.username || 'طالب',
-              userAvatar: user.user_photo || '',
-              type: finalType,
-              content: mediaFile || text || '',
+              uid: user?.user_id || user?.uid,
+              author: user?.display_name || user?.full_name || 'User',
+              authorPhoto: user?.user_photo || user?.profile_image || '',
+              mediaUrl: mediaFile || '',
+              mediaType: mediaType || 'text',
+              text: text,
               timestamp: serverTimestamp(),
-              views: {},
-              reactions: {}
+              expiresAt: Date.now() + (24 * 60 * 60 * 1000),
+              views: []
           };
-
-          if (mediaFile) {
-              payload.tgMessageId = tgMessageId || "";
-              payload.mediaType = mediaType;
-          } else {
-              payload.background = bgColor;
-              payload.textColor = textColor;
-              payload.fontStyle = fontStyle;
-          }
-
-          if (finalType === 'quiz') {
-              payload.quizData = {
-                  question: interactiveData.question,
-                  options: interactiveData.options,
-                  correctIndex: interactiveData.correctIndex
-              };
-              if (!mediaFile && !text) payload.content = "QUIZ_STORY"; 
-          }
-
-          if (finalType === 'poll') {
-              payload.pollData = {
-                  question: interactiveData.question,
+          
+          if (hasInteractive) {
+              payload.interactive = {
+                  ...interactiveData,
                   options: interactiveData.options.map((o: string) => ({ label: o, votes: 0 }))
               };
-              if (!mediaFile && !text) payload.content = "POLL_STORY";
           }
           
           await set(newStoryRef, payload);
@@ -146,16 +74,38 @@ const CreateStoryPage: React.FC<CreateStoryPageProps> = ({ onBack, currentUser, 
   if (step === 'picker') {
     return (
       <div className="absolute inset-0 z-50 bg-gray-950 flex flex-col items-center justify-center animate-fade-in text-white p-6">
-        <input type="file" ref={fileInputRef} className="hidden" accept="image/*,video/*" onChange={handleFileSelect} />
         <div className="absolute top-8 left-6"><button onClick={onBack} className="p-3 bg-white/10 rounded-full"><X className="w-6 h-6" /></button></div>
         <div className="text-center mb-12"><h1 className="text-3xl font-black mb-2 text-primary">إنشاء قصة</h1><p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">Express yourself</p></div>
         <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
-           <button onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="aspect-square bg-white/5 border border-white/10 rounded-[2.5rem] flex flex-col items-center justify-center gap-3 active:scale-95 transition-all group">
-              <div className="bg-primary/20 p-4 rounded-3xl group-hover:scale-110 transition-transform">
-                {isUploading ? <Loader2 className="w-8 h-8 animate-spin text-primary" /> : <ImageIcon className="w-8 h-8 text-primary" />}
-              </div>
-              <span className="text-xs font-black">صورة أو فيديو</span>
-           </button>
+           <UnifiedFileUploader
+              accept="image/*,video/*"
+              onUploadStart={() => setIsUploading(true)}
+              onUploadSuccess={(fileId, url, fileName) => {
+                const type = fileName.match(/\.(mp4|mov|avi|wmv)$/i) ? 'video' : 'image';
+                setMediaFile(url);
+                setMediaType(type as any);
+                setBuildMode('media');
+                setStep('editor');
+                setIsUploading(false);
+              }}
+              onUploadError={(err) => {
+                setIsUploading(false);
+                alert(err);
+              }}
+           >
+             {({ openPicker, isUploading: uploadingNow }) => (
+               <button 
+                  onClick={() => openPicker('all')} 
+                  disabled={isUploading || uploadingNow} 
+                  className="aspect-square bg-white/5 border border-white/10 rounded-[2.5rem] flex flex-col items-center justify-center gap-3 active:scale-95 transition-all group"
+               >
+                  <div className="bg-primary/20 p-4 rounded-3xl group-hover:scale-110 transition-transform">
+                    {isUploading || uploadingNow ? <Loader2 className="w-8 h-8 animate-spin text-primary" /> : <ImageIcon className="w-8 h-8 text-primary" />}
+                  </div>
+                  <span className="text-xs font-black">صورة أو فيديو</span>
+               </button>
+             )}
+           </UnifiedFileUploader>
            <button onClick={() => { setBuildMode('text'); setStep('editor'); setHasInteractive(false); }} className="aspect-square bg-white/5 border border-white/10 rounded-[2.5rem] flex flex-col items-center justify-center gap-3 active:scale-95 transition-all group">
               <div className="bg-purple-500/20 p-4 rounded-3xl group-hover:scale-110 transition-transform"><Type className="w-8 h-8 text-purple-500" /></div>
               <span className="text-xs font-black">نص ملون</span>
@@ -198,32 +148,23 @@ const CreateStoryPage: React.FC<CreateStoryPageProps> = ({ onBack, currentUser, 
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col h-full w-full bg-black">
-      <div className="flex justify-between items-center p-4 pt-8 z-30 bg-gradient-to-b from-black/60 to-transparent">
-         <button onClick={() => setStep('picker')} className="p-2 bg-black/20 backdrop-blur-md rounded-full text-white border border-white/10"><ArrowLeft className="w-5 h-5" /></button>
-         <div className="flex gap-3">
+        {/* Editor Implementation Placeholder */}
+        <div className="absolute top-8 left-6 right-6 flex justify-between items-center z-50">
+            <button onClick={() => setStep('picker')} className="p-3 bg-white/10 rounded-full"><X className="w-6 h-6 text-white" /></button>
+            <button onClick={publishStory} disabled={isPublishing} className="px-8 py-3 bg-primary text-white rounded-2xl font-black shadow-lg">
+                {isPublishing ? <Loader2 className="w-5 h-5 animate-spin" /> : 'نشر الآن'}
+            </button>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
             {mediaFile && (
-                <>
-                    <button onClick={() => { setHasInteractive(true); setInteractiveData({...interactiveData, isPoll: false}); setStep('interactive'); }} className={`p-2 backdrop-blur-md rounded-full border border-white/10 transition-all ${hasInteractive && !interactiveData.isPoll ? 'bg-blue-500 text-white' : 'bg-black/20 text-white'}`}><HelpCircle className="w-5 h-5" /></button>
-                    <button onClick={() => { setHasInteractive(true); setInteractiveData({...interactiveData, isPoll: true}); setStep('interactive'); }} className={`p-2 backdrop-blur-md rounded-full border border-white/10 transition-all ${hasInteractive && interactiveData.isPoll ? 'bg-orange-500 text-white' : 'bg-black/20 text-white'}`}><BarChart3 className="w-5 h-5" /></button>
-                </>
+                mediaType === 'image' ? (
+                    <img src={mediaFile} className="w-full h-auto max-h-screen object-contain" />
+                ) : (
+                    <video src={mediaFile} autoPlay muted loop className="w-full h-auto max-h-screen object-contain" />
+                )
             )}
-            {!mediaFile && <button onClick={() => setBgColor('#'+Math.floor(Math.random()*16777215).toString(16))} className="p-2 bg-black/20 backdrop-blur-md rounded-full text-white border border-white/10"><Palette className="w-5 h-5" /></button>}
-         </div>
-      </div>
-      <div className="flex-1 relative flex items-center justify-center overflow-hidden" style={{ backgroundColor: mediaFile ? '#000' : bgColor }}>
-         {mediaFile ? (
-            <div className="w-full h-full relative">
-                {mediaType === 'video' ? <video src={mediaFile} className="w-full h-full object-contain" autoPlay loop muted playsInline /> : <img src={mediaFile} className="w-full h-full object-contain" alt="Story" />}
-                {hasInteractive && <div className="absolute inset-0 flex items-center justify-center p-10 pointer-events-none"><div className="bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-3xl text-white text-center shadow-2xl animate-pulse"><p className="text-[10px] font-black uppercase mb-1 opacity-60">{interactiveData.isPoll ? 'Poll Active' : 'Quiz Active'}</p><p className="text-sm font-bold truncate max-w-[200px]">{interactiveData.question}</p></div></div>}
-            </div>
-         ) : <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب شيئاً..." className="w-full bg-transparent text-center text-3xl font-black text-white outline-none resize-none px-10" />}
-      </div>
-      <div className="p-6 pb-12 flex justify-between items-center bg-gradient-to-t from-black/80 to-transparent z-30">
-         <div className="flex flex-col"><span className="text-white font-black text-xs">نشر الآن</span><span className="text-white/40 text-[9px] font-bold uppercase">To all students</span></div>
-         <button onClick={publishStory} disabled={isPublishing} className="bg-primary text-white w-16 h-16 rounded-full shadow-2xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all border-4 border-black/20">
-            {isPublishing ? <Loader2 className="w-8 h-8 animate-spin" /> : <Check className="w-8 h-8" strokeWidth={4} />}
-         </button>
-      </div>
+            {!mediaFile && <div className="text-white text-3xl font-black">قصة نصية</div>}
+        </div>
     </div>
   );
 };

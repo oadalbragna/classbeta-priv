@@ -229,10 +229,21 @@ export const EditProfileView = ({ onBack, userData }: { onBack: () => void, user
                     <div className="w-32 h-32 rounded-[2.5rem] bg-white dark:bg-gray-800 border-4 border-white dark:border-gray-700 overflow-hidden shadow-2xl rotate-2 transition-transform hover:rotate-0 group">
                         <img src={formData.photoUrl} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" alt="Profile" />
                     </div>
-                    <label className="absolute -bottom-2 -right-2 bg-gradient-to-br from-[#0F7143] to-[#39B54A] text-white p-3 rounded-2xl border-4 border-white dark:border-gray-900 shadow-xl cursor-pointer hover:scale-110 active:scale-95 transition-all">
-                        <Upload className="w-5 h-5" />
-                        <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-                    </label>
+                    <UnifiedFileUploader
+                      accept="image/*"
+                      onUploadSuccess={(fileId, url) => setFormData({...formData, photoUrl: url})}
+                      onUploadError={(err) => console.error(err)}
+                    >
+                      {({ openPicker, isUploading }) => (
+                        <button 
+                          onClick={() => openPicker('gallery')}
+                          disabled={isUploading}
+                          className="absolute -bottom-2 -right-2 bg-gradient-to-br from-[#0F7143] to-[#39B54A] text-white p-3 rounded-2xl border-4 border-white dark:border-gray-900 shadow-xl cursor-pointer hover:scale-110 active:scale-95 transition-all"
+                        >
+                          {isUploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
+                        </button>
+                      )}
+                    </UnifiedFileUploader>
                 </div>
                 <div className="w-full max-w-xs space-y-1.5">
                     <label className="block text-center text-[9px] font-black text-gray-400 uppercase tracking-widest">رابط الصورة الشخصية</label>

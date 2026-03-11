@@ -2057,10 +2057,37 @@ const ChatPage: React.FC<ChatPageProps> = ({ onNavigate, onToggleNav, initialCha
                   </div>
 
                   <div className={`flex items-center gap-1 ${isRecording ? 'hidden' : 'flex'} shrink-0`}>
-                      <input type="file" border-primary ref={imageInputRef} className="hidden" accept="image/*" onChange={handleMediaUpload} />
-                      <input type="file" ref={videoInputRef} className="hidden" accept="video/*" onChange={handleMediaUpload} />
-                      <button onClick={() => imageInputRef.current?.click()} className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-400 bg-gray-50 dark:bg-gray-800 border border-transparent hover:border-primary/20 transition-all"><ImageIcon className="w-4.5 h-4.5" /></button>
-                      <button onClick={() => videoInputRef.current?.click()} className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-400 bg-gray-50 dark:bg-gray-800 border border-transparent hover:border-primary/20 transition-all"><Video className="w-4.5 h-4.5" /></button>
+                      <UnifiedFileUploader
+                        accept="image/*"
+                        onUploadSuccess={(fileId, url) => handleDirectMediaMessage(url, 'image')}
+                        onUploadError={(err) => showToast(err, 'error')}
+                      >
+                        {({ openPicker, isUploading }) => (
+                          <button 
+                            onClick={() => openPicker('gallery')}
+                            disabled={isUploading}
+                            className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-400 bg-gray-50 dark:bg-gray-800 border border-transparent hover:border-primary/20 transition-all active:scale-75"
+                          >
+                            {isUploading ? <Loader2 className="w-4.5 h-4.5 animate-spin" /> : <ImageIcon className="w-4.5 h-4.5" />}
+                          </button>
+                        )}
+                      </UnifiedFileUploader>
+
+                      <UnifiedFileUploader
+                        accept="video/*"
+                        onUploadSuccess={(fileId, url) => handleDirectMediaMessage(url, 'video')}
+                        onUploadError={(err) => showToast(err, 'error')}
+                      >
+                        {({ openPicker, isUploading }) => (
+                          <button 
+                            onClick={() => openPicker('video')}
+                            disabled={isUploading}
+                            className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-400 bg-gray-50 dark:bg-gray-800 border border-transparent hover:border-primary/20 transition-all active:scale-75"
+                          >
+                            {isUploading ? <Loader2 className="w-4.5 h-4.5 animate-spin" /> : <Video className="w-4.5 h-4.5" />}
+                          </button>
+                        )}
+                      </UnifiedFileUploader>
                   </div>
                 </div>
               </>
