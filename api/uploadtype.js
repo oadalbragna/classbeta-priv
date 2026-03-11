@@ -3,13 +3,15 @@ import multer from 'multer';
 import fetch from 'node-fetch';
 import FormData from 'form-data';
 
-// إعداد multer لتخزين الملف في الذاكرة مؤقتاً (Memory Storage)
+// إعدادات البوت من constants/mediaConfig.ts
+const BOT_TOKEN = '8300515932:AAFOj6scD2bqKamDbII87hTANq1PTzJZZmU';
+const CHAT_ID = '1086351274';
+
 const upload = multer({ 
     storage: multer.memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024 } // حد أقصى 10 ميجا بايت
+    limits: { fileSize: 20 * 1024 * 1024 } // زيادة الحد إلى 20 ميجا
 });
 
-// دالة مساعدة لتشغيل middleware في بيئة Vercel
 const runMiddleware = (req, res, fn) => {
     return new Promise((resolve, reject) => {
         fn(req, res, (result) => {
@@ -19,7 +21,6 @@ const runMiddleware = (req, res, fn) => {
     });
 };
 
-// تعطيل bodyParser الافتراضي للسماح لـ multer بمعالجة الملف
 export const config = {
     api: {
         bodyParser: false,
@@ -27,19 +28,14 @@ export const config = {
 };
 
 export default async function handler(req, res) {
-    // إعدادات CORS
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
     if (req.method === 'OPTIONS') return res.status(200).end();
-
-    if (req.method !== 'POST') {
-        return res.status(405).json({ status: "error", message: "Method Not Allowed" });
-    }
+    if (req.method !== 'POST') return res.status(405).json({ status: "error", message: "Method Not Allowed" });
 
     try {
-        // 1. استقبال الملف من طلب POST (حقل "file")
         await runMiddleware(req, res, upload.single('file'));
 
         if (!req.file) {
@@ -49,35 +45,43 @@ export default async function handler(req, res) {
         const file = req.file;
         const fileName = file.originalname;
         const mimeType = file.mimetype;
-        const extension = fileName.split('.').pop();
+        const isVideo = mimeType.startsWith('video/');
+        const method = isVideo ? 'sendVideo' : 'sendDocument';
 
-        // 2. رفع الملف إلى خدمة تخزين سحابية مؤقتة للحصول على رابط مباشر
-        const formData = new FormData();
-        formData.append('file', file.buffer, { filename: fileName });
+        // الرفع إلى تيليجرام
+        const telegramFormData = new FormData();
+        telegramFormData.append('chat_id', CHAT_ID);
+        telegramFormData.append(isVideo ? 'video' : 'document', file.buffer, { filename: fileName });
 
-        const uploadResponse = await fetch('https://tmpfiles.org/api/v1/upload', {
+        const telegramResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
             method: 'POST',
-            body: formData
+            body: telegramFormData
         });
 
-        const uploadResult = await uploadResponse.json();
+        const telegramResult = await telegramResponse.json();
 
-        if (uploadResult.status === 'success') {
-            // تحويل رابط المعاينة إلى رابط تحميل مباشر
-            const directUrl = uploadResult.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+        if (telegramResult.ok) {
+            const result = telegramResult.result;
+            const fileId = isVideo ? result.video.file_id : result.document.file_id;
 
-            // 3. إرجاع الرد النهائي المطلوب
+            // الحصول على رابط التحميل المباشر من تيليجرام (رابط مؤقت)
+            const fileInfoResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getFile?file_id=${fileId}`);
+            const fileInfo = await fileInfoResponse.json();
+            
+            let directUrl = "";
+            if (fileInfo.ok) {
+                directUrl = `https://api.telegram.org/file/bot${BOT_TOKEN}/${fileInfo.result.file_path}`;
+            }
+
             return res.status(200).json({
                 status: "success",
-                fileId: "BUTANA_" + Date.now(),
+                fileId: fileId,
                 fileName: fileName,
-                type: mimeType,
-                extension: extension,
-                url: directUrl, // الرابط المباشر للملف
-                message: "تم الرفع بنجاح إلى سيرفر بوتانة السحابي"
+                url: directUrl,
+                message: "تم الرفع بنجاح إلى بوت بوتانة السحابي"
             });
         } else {
-            throw new Error("فشل الرفع للسيرفر السحابي");
+            throw new Error(telegramResult.description || "فشل الرفع إلى تيليجرام");
         }
 
     } catch (error) {
